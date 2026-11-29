@@ -1,25 +1,40 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
 import {
+  drawSelection,
   EditorView,
+  highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
   lineNumbers,
 } from "@codemirror/view";
 import {
+  acceptCompletion,
   autocompletion,
   closeBrackets,
   closeBracketsKeymap,
+  completionKeymap,
+  startCompletion,
+  type Completion,
   type CompletionContext,
   type CompletionResult,
 } from "@codemirror/autocomplete";
 import {
+  copyLineDown,
   defaultKeymap,
   history,
   historyKeymap,
   indentWithTab,
+  moveLineDown,
+  moveLineUp,
+  toggleComment,
 } from "@codemirror/commands";
+import {
+  highlightSelectionMatches,
+  searchKeymap,
+  selectNextOccurrence,
+} from "@codemirror/search";
 import { python } from "@codemirror/lang-python";
 import { sql } from "@codemirror/lang-sql";
 import { markdown } from "@codemirror/lang-markdown";
@@ -37,7 +52,10 @@ const workbenchHighlight = HighlightStyle.define([
   { tag: t.keyword, color: "#38BDF8", fontWeight: "600" },
   { tag: [t.string, t.special(t.string)], color: "#34D399" },
   { tag: [t.number, t.bool], color: "#F59E0B" },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "#93C5FD" },
+  {
+    tag: [t.function(t.variableName), t.function(t.propertyName)],
+    color: "#93C5FD",
+  },
   { tag: t.comment, color: "#5C677D", fontStyle: "italic" },
   { tag: [t.operator, t.punctuation], color: "#94A0B8" },
   { tag: t.heading1, color: "#60A5FA", fontWeight: "700", fontSize: "15px" },
@@ -57,7 +75,8 @@ const baseTheme = EditorView.theme({
     backgroundColor: "transparent",
     color: "var(--text-primary)",
     fontSize: "var(--editor-font-size, 12.5px)",
-    fontFamily: "var(--editor-font-family, 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace)",
+    fontFamily:
+      "var(--editor-font-family, 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace)",
   },
   ".cm-content": {
     padding: "2px 0",
@@ -66,6 +85,9 @@ const baseTheme = EditorView.theme({
   },
   ".cm-line": {
     padding: "0 0 0 6px",
+  },
+  ".cm-activeLine": {
+    backgroundColor: "rgba(148, 163, 184, 0.06)",
   },
   ".cm-gutters": {
     backgroundColor: "transparent",
@@ -90,16 +112,99 @@ const baseTheme = EditorView.theme({
   ".cm-selectionBackground, ::selection": {
     backgroundColor: "rgba(59, 130, 246, 0.28) !important",
   },
+  ".cm-cursor, .cm-dropCursor": {
+    borderLeftColor: "var(--border-active)",
+  },
+  ".cm-selectionMatch": {
+    backgroundColor: "rgba(56, 189, 248, 0.18)",
+    borderRadius: "2px",
+  },
 });
+
+// Universal pair auto-closing for (), [], {}, '', "", ``
+const universalCloseBrackets = Prec.high(
+  EditorState.languageData.of(() => [
+    {
+      closeBrackets: {
+        brackets: ["(", "[", "{", "'", '"', "`"],
+        before: ")]}:;>, \n\t",
+      },
+    },
+  ])
+);
+
+const PYTHON_KEYWORDS: Completion[] = [
+  "import",
+  "from",
+  "as",
+  "def",
+  "class",
+  "return",
+  "if",
+  "elif",
+  "else",
+  "for",
+  "while",
+  "in",
+  "not",
+  "and",
+  "or",
+  "is",
+  "None",
+  "True",
+  "False",
+  "with",
+  "try",
+  "except",
+  "finally",
+  "raise",
+  "lambda",
+  "yield",
+  "break",
+  "continue",
+  "pass",
+  "assert",
+  "async",
+  "await",
+].map((kw) => ({ label: kw, type: "keyword", boost: -1 }));
+
+const DUCKDB_COMPLETIONS: Completion[] = [
+  { label: "SUMMARIZE", type: "keyword", detail: "DuckDB profile" },
+  { label: "DESCRIBE", type: "keyword", detail: "DuckDB schema" },
+  { label: "SHOW TABLES", type: "keyword", detail: "DuckDB" },
+  { label: "QUALIFY", type: "keyword", detail: "DuckDB window filter" },
+  { label: "EXCLUDE", type: "keyword", detail: "SELECT * EXCLUDE (...)" },
+  { label: "REPLACE", type: "keyword", detail: "SELECT * REPLACE (...)" },
+  { label: "PIVOT", type: "keyword", detail: "DuckDB" },
+  { label: "UNPIVOT", type: "keyword", detail: "DuckDB" },
+  { label: "COPY", type: "keyword", detail: "Exportar Parquet/CSV" },
+  { label: "INSTALL", type: "keyword", detail: "Extensión DuckDB" },
+  { label: "LOAD", type: "keyword", detail: "Cargar extensión" },
+  { label: "read_csv", type: "function", detail: "read_csv('file.csv')" },
+  { label: "read_parquet", type: "function", detail: "read_parquet('file.parquet')" },
+  { label: "read_xlsx", type: "function", detail: "read_xlsx('file.xlsx')" },
+  { label: "read_json", type: "function", detail: "read_json('file.json')" },
+  { label: "date_trunc", type: "function", detail: "date_trunc('month', col)" },
+  { label: "strftime", type: "function", detail: "strftime(col, '%Y-%m')" },
+  { label: "coalesce", type: "function", detail: "coalesce(a, b)" },
+  { label: "nullif", type: "function", detail: "nullif(a, 0)" },
+  { label: "string_agg", type: "function", detail: "string_agg(col, ', ')" },
+  { label: "regexp_matches", type: "function", detail: "regexp_matches(s, pat)" },
+  { label: "quantile_cont", type: "function", detail: "Mediana / percentiles" },
+];
+
+const DATA_FILE_EXT_RE = /\.(csv|parquet|xlsx|xls|json|tsv|duckdb|db|sqlite)$/i;
 
 async function pythonCompletionSource(
   context: CompletionContext
 ): Promise<CompletionResult | null> {
-  const quoteMatch = context.matchBefore(/\[['"][^'"]*$/);
+  const strMatch = context.matchBefore(/['"][^'"\n]*$/);
   const wordMatch = context.matchBefore(/[A-Za-z_][A-Za-z0-9_]*$/);
-  const dotTrigger = context.pos > 0 && context.state.doc.sliceString(context.pos - 1, context.pos) === ".";
+  const dotTrigger =
+    context.pos > 0 &&
+    context.state.doc.sliceString(context.pos - 1, context.pos) === ".";
 
-  if (!context.explicit && !quoteMatch && !wordMatch && !dotTrigger) {
+  if (!context.explicit && !strMatch && !wordMatch && !dotTrigger) {
     return null;
   }
 
@@ -108,37 +213,89 @@ async function pythonCompletionSource(
   const col = context.pos - lineObj.from;
   const code = context.state.doc.toString();
 
+  let workerOptions: Completion[] = [];
   try {
     const resp = await invoke<{
-      items?: { label: string; type: string; detail?: string }[];
+      items?: { label: string; type: string; detail?: string; boost?: number }[];
     }>("complete_python", { code, line, col });
-    const items = resp?.items ?? [];
-    if (items.length === 0) return null;
+    workerOptions = (resp?.items ?? []).map((it) => ({
+      label: it.label,
+      type: it.type,
+      detail: it.detail,
+      boost: it.boost,
+    }));
+  } catch {
+    workerOptions = [];
+  }
 
-    let from = context.pos;
+  // Merge Python keywords when typing a bare identifier (not after a dot or inside a string)
+  let options = workerOptions;
+  if (!dotTrigger && !strMatch && wordMatch) {
+    const seen = new Set(workerOptions.map((o) => o.label));
+    const typed = wordMatch.text.toLowerCase();
+    const extraKw = PYTHON_KEYWORDS.filter(
+      (kw) => !seen.has(kw.label) && kw.label.toLowerCase().startsWith(typed)
+    );
+    options = [...workerOptions, ...extraKw];
+  }
+
+  if (options.length === 0) return null;
+
+  let from = context.pos;
+  if (strMatch) {
+    from = strMatch.from + 1;
+  } else if (wordMatch) {
+    from = wordMatch.from;
+  }
+
+  return {
+    from,
+    options,
+    validFor: strMatch ? /^[^'"\n]*$/ : /^[A-Za-z0-9_]*$/,
+  };
+}
+
+function makeDuckDbCompletionSource(
+  filesRef: React.MutableRefObject<string[]>
+) {
+  return (context: CompletionContext): CompletionResult | null => {
+    // 1. File completion inside single quotes: FROM 'archivo.csv'
+    const quoteMatch = context.matchBefore(/'[^'\n]*$/);
     if (quoteMatch) {
-      from = quoteMatch.from + 2;
-    } else if (wordMatch) {
-      from = wordMatch.from;
+      const typed = quoteMatch.text.slice(1).toLowerCase();
+      const candidates = filesRef.current
+        .filter((f) => DATA_FILE_EXT_RE.test(f) && f.toLowerCase().includes(typed))
+        .map<Completion>((f) => ({
+          label: f,
+          type: "text",
+          detail: f.split(".").pop()?.toLowerCase() ?? "archivo",
+          boost: 3,
+        }));
+      if (candidates.length === 0) return null;
+      return {
+        from: quoteMatch.from + 1,
+        options: candidates,
+        validFor: /^[^'\n]*$/,
+      };
     }
 
+    // 2. DuckDB keywords & functions
+    const wordMatch = context.matchBefore(/[A-Za-z_][A-Za-z0-9_]*$/);
+    if (!wordMatch && !context.explicit) return null;
+    const from = wordMatch ? wordMatch.from : context.pos;
     return {
       from,
-      options: items.map((it) => ({
-        label: it.label,
-        type: it.type,
-        detail: it.detail,
-      })),
+      options: DUCKDB_COMPLETIONS,
+      validFor: /^[A-Za-z0-9_]*$/,
     };
-  } catch {
-    return null;
-  }
+  };
 }
 
 interface Props {
   value: string;
   cellType: CellType;
   sqlSchema?: Record<string, string[]>;
+  workspaceFiles?: string[];
   showLineNumbers?: boolean;
   wordWrap?: boolean;
   onChange: (next: string) => void;
@@ -151,6 +308,7 @@ export function CodeCellEditor({
   value,
   cellType,
   sqlSchema,
+  workspaceFiles = [],
   showLineNumbers = true,
   wordWrap = true,
   onChange,
@@ -162,11 +320,13 @@ export function CodeCellEditor({
   const viewRef = useRef<EditorView | null>(null);
   const langCompartmentRef = useRef<Compartment>(new Compartment());
   const uiCompartmentRef = useRef<Compartment>(new Compartment());
+  const filesRef = useRef<string[]>(workspaceFiles);
   const onRunRef = useRef(onRun);
   const onRunAdvanceRef = useRef(onRunAndAdvance);
   const onChangeRef = useRef(onChange);
   const onFocusRef = useRef(onFocus);
 
+  filesRef.current = workspaceFiles;
   onRunRef.current = onRun;
   onRunAdvanceRef.current = onRunAndAdvance;
   onChangeRef.current = onChange;
@@ -183,11 +343,25 @@ export function CodeCellEditor({
           ? markdown()
           : python();
 
+    const duckDbSource = makeDuckDbCompletionSource(filesRef);
+
     const completionExt =
       cellType === "py"
-        ? autocompletion({ override: [pythonCompletionSource] })
+        ? autocompletion({
+            override: [pythonCompletionSource],
+            activateOnTyping: true,
+            icons: true,
+            maxRenderedOptions: 30,
+          })
         : cellType === "sql"
-          ? autocompletion()
+          ? [
+              autocompletion({
+                activateOnTyping: true,
+                icons: true,
+                maxRenderedOptions: 30,
+              }),
+              EditorState.languageData.of(() => [{ autocomplete: duckDbSource }]),
+            ]
           : [];
 
     const uiExts = [
@@ -202,9 +376,14 @@ export function CodeCellEditor({
       extensions: [
         langComp.of(langExt),
         uiComp.of(uiExts),
+        EditorState.allowMultipleSelections.of(true),
+        drawSelection(),
+        highlightActiveLine(),
+        highlightSelectionMatches(),
         indentUnit.of(cellType === "py" ? "    " : "  "),
         indentOnInput(),
         bracketMatching(),
+        universalCloseBrackets,
         closeBrackets(),
         history(),
         completionExt,
@@ -229,7 +408,16 @@ export function CodeCellEditor({
               return true;
             },
           },
+          { key: "Tab", run: acceptCompletion },
+          { key: "Ctrl-Space", run: startCompletion },
+          { key: "Mod-/", run: toggleComment },
+          { key: "Mod-d", run: selectNextOccurrence, preventDefault: true },
+          { key: "Alt-ArrowUp", run: moveLineUp },
+          { key: "Alt-ArrowDown", run: moveLineDown },
+          { key: "Shift-Alt-ArrowDown", run: copyLineDown },
+          ...completionKeymap,
           ...closeBracketsKeymap,
+          ...searchKeymap,
           ...defaultKeymap,
           ...historyKeymap,
           indentWithTab,

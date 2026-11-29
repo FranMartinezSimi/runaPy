@@ -61,12 +61,15 @@ impl WorkerSupervisor {
     }
 
     fn resolve_uv() -> String {
-        for candidate in [
-            "/Users/juanfranciscomartinezsimi/.local/bin/uv",
-            "/opt/homebrew/bin/uv",
-            "/usr/local/bin/uv",
-            "uv",
-        ] {
+        if let Ok(home) = std::env::var("HOME") {
+            for rel in [".local/bin/uv", ".cargo/bin/uv"] {
+                let p = PathBuf::from(&home).join(rel);
+                if p.exists() {
+                    return p.to_string_lossy().to_string();
+                }
+            }
+        }
+        for candidate in ["/opt/homebrew/bin/uv", "/usr/local/bin/uv", "uv"] {
             if candidate == "uv" || Path::new(candidate).exists() {
                 return candidate.to_string();
             }

@@ -9,13 +9,17 @@ import ast
 import base64
 import contextlib
 import gc
+import importlib
 import io
 import json
 import math
 import os
 import re
+import shlex
+import shutil
 import signal
 import socket
+import subprocess
 import sys
 import time
 import traceback
@@ -197,6 +201,126 @@ class WorkerEngine:
         plt.close("all")
         return images
 
+    @staticmethod
+    def _resolve_uv() -> str | None:
+        found = shutil.which("uv")
+        if found:
+            return found
+        home = os.path.expanduser("~")
+        for candidate in (
+            os.path.join(home, ".local", "bin", "uv"),
+            os.path.join(home, ".cargo", "bin", "uv"),
+            "/opt/homebrew/bin/uv",
+            "/usr/local/bin/uv",
+        ):
+            if os.path.isfile(candidate):
+                return candidate
+        return None
+
+    def _run_shell_magic(self, raw_cmd: str) -> None:
+        cmd = raw_cmd.strip()
+        if not cmd:
+            return
+
+        # Smart redirect: !pip / !pip3 / %pip -> install into active worker Python via uv
+        if re.match(r"^pip3?\s+", cmd):
+            try:
+                tokens = shlex.split(cmd)
+            except ValueError:
+                tokens = cmd.split()
+            pip_args = tokens[1:]
+            uv_bin = self._resolve_uv()
+            if uv_bin and pip_args and pip_args[0] in ("--version", "-V"):
+                exec_cmd = [uv_bin, "--version"]
+                print("$ uv --version")
+            elif uv_bin and pip_args and pip_args[0] in ("install", "uninstall", "list", "freeze", "show", "check", "tree"):
+                exec_cmd = [uv_bin, "pip", pip_args[0], "--python", sys.executable, *pip_args[1:]]
+                print(f"$ uv pip {' '.join(pip_args)}")
+            else:
+                exec_cmd = [sys.executable, "-m", "pip", *pip_args]
+                print(f"$ python -m pip {' '.join(pip_args)}")
+
+            proc = subprocess.run(
+                exec_cmd,
+                cwd=os.getcwd(),
+                capture_output=True,
+                text=True,
+            )
+            if proc.stdout:
+                print(proc.stdout.rstrip())
+            if proc.stderr:
+                # uv writes progress/resolved packages to stderr even on success
+                if proc.returncode == 0:
+                    print(proc.stderr.rstrip())
+                else:
+                    print(proc.stderr.rstrip(), file=sys.stderr)
+            if proc.returncode != 0:
+                raise RuntimeError(f"Error ejecutando `{cmd}` (exit {proc.returncode})")
+            importlib.invalidate_caches()
+            return
+
+        proc = subprocess.run(
+            cmd,
+            shell=True,
+            cwd=os.getcwd(),
+            capture_output=True,
+            text=True,
+        )
+        if proc.stdout:
+            print(proc.stdout.rstrip())
+        if proc.stderr:
+            print(proc.stderr.rstrip(), file=sys.stderr)
+        if proc.returncode != 0:
+            raise RuntimeError(f"Comando `{cmd}` falló (exit {proc.returncode})")
+
+    @staticmethod
+    def _preprocess_jupyter_magics(code: str) -> str:
+        """
+        Translate IPython/Colab shell escapes (`!pip install ...`, `!ls`) and
+        common line magics (`%pip ...`, `%matplotlib inline`, `%cd`, `%pwd`)
+        into valid 1-to-1 Python lines preserving original line numbers.
+        """
+        out_lines: list[str] = []
+        in_triple: str | None = None
+
+        for line in code.splitlines():
+            stripped = line.lstrip()
+            indent = line[: len(line) - len(stripped)]
+
+            if in_triple is None:
+                if stripped.startswith("!"):
+                    cmd = stripped[1:].strip()
+                    out_lines.append(f"{indent}__runa_shell__({cmd!r})")
+                    continue
+                if stripped.startswith("%") and not stripped.startswith("%%"):
+                    magic = stripped[1:].strip()
+                    if re.match(r"^pip3?\s+", magic):
+                        out_lines.append(f"{indent}__runa_shell__({magic!r})")
+                    elif magic == "pwd":
+                        out_lines.append(f"{indent}print(__import__('os').getcwd())")
+                    elif magic.startswith("cd "):
+                        target_dir = magic[3:].strip().strip("'\"")
+                        out_lines.append(
+                            f"{indent}__import__('os').chdir(__import__('os').path.expanduser({target_dir!r}))"
+                        )
+                    else:
+                        # %matplotlib inline, %load_ext, %config, etc. -> safe no-op
+                        out_lines.append(f"{indent}pass  # magic ignorado: %{magic}")
+                    continue
+
+            # Track naive triple-quote blocks so strings aren't rewritten
+            for q in ('"""', "'''"):
+                count = line.count(q)
+                if count % 2 == 1:
+                    if in_triple is None:
+                        in_triple = q
+                    elif in_triple == q:
+                        in_triple = None
+
+            out_lines.append(line)
+
+        return "\n".join(out_lines)
+
     def run_python(self, params: dict[str, Any]) -> dict[str, Any]:
         code = params.get("code", "")
         t0 = time.perf_counter()
@@ -209,7 +333,9 @@ class WorkerEngine:
         tb_str: str | None = None
 
         try:
-            tree = ast.parse(code, filename="<cell>", mode="exec")
+            transformed = self._preprocess_jupyter_magics(code)
+            self.namespace["__runa_shell__"] = self._run_shell_magic
+            tree = ast.parse(transformed, filename="<cell>", mode="exec")
             last_expr = None
             if tree.body and isinstance(tree.body[-1], ast.Expr):
                 last_expr = ast.Expression(body=tree.body.pop().value)
@@ -529,8 +655,11 @@ class WorkerEngine:
         lines = code.splitlines()
         prefix_line = lines[line - 1][:col] if 1 <= line <= len(lines) else ""
 
-        # Live DataFrame column completion inside df["... or df['...
-        col_match = re.search(r"([A-Za-z_][A-Za-z0-9_]*)\[\s*['\"]([^'\"]*)$", prefix_line)
+        # 1. Live DataFrame column completion inside df["..., df[["a", "..., or df.loc[:, "...
+        col_match = re.search(
+            r"([A-Za-z_][A-Za-z0-9_]*)(?:\.loc|\.iloc)?\[(?:[^\]\n]*,\s*|\[[^\]\n]*)?['\"]([^'\"]*)$",
+            prefix_line,
+        )
         if col_match:
             var_name, typed = col_match.group(1), col_match.group(2)
             obj = self.namespace.get(var_name)
@@ -545,33 +674,120 @@ class WorkerEngine:
                                 "label": cname,
                                 "type": "property",
                                 "detail": str(pdf[c].dtype),
+                                "boost": 3,
                             }
                         )
+                return {"items": items[:60]}
+
+        # 2. Local file path completion inside quotes (e.g. pd.read_csv("..."))
+        str_match = re.search(r"['\"]([^'\"\n]*)$", prefix_line)
+        if str_match:
+            typed_path = str_match.group(1)
+            try:
+                cwd = os.getcwd()
+                data_exts = {
+                    ".csv", ".parquet", ".xlsx", ".xls", ".json", ".tsv",
+                    ".duckdb", ".db", ".sqlite", ".txt", ".py", ".ipynb",
+                }
+                entries = []
+                for name in sorted(os.listdir(cwd)):
+                    if name.startswith("."):
+                        continue
+                    ext = os.path.splitext(name)[1].lower()
+                    if ext in data_exts and typed_path.lower() in name.lower():
+                        entries.append(
+                            {
+                                "label": name,
+                                "type": "text",
+                                "detail": ext.lstrip(".") or "archivo",
+                                "boost": 2,
+                            }
+                        )
+                if entries:
+                    return {"items": entries[:40]}
+            except Exception:
+                pass
+            return {"items": []}
+
+        # 3. Attribute completion fallback (obj.attr) if Jedi is missing or fails
+        def _describe_runtime_val(val: Any) -> str:
+            if self._is_dataframe(val):
+                try:
+                    return f"DataFrame ({val.shape[0]}×{val.shape[1]})"
+                except Exception:
+                    return "DataFrame"
+            if isinstance(val, pd.Series):
+                return f"Series ({len(val)})"
+            if callable(val):
+                return "function"
+            return type(val).__name__
+
+        if jedi is not None:
+            try:
+                interp = jedi.Interpreter(code, [self.namespace])
+                completions = interp.complete(line, col)
+                items = []
+                seen: set[str] = set()
+                for comp in completions[:50]:
+                    if comp.name in seen:
+                        continue
+                    if comp.name.startswith("_") and not prefix_line.endswith("_"):
+                        continue
+                    seen.add(comp.name)
+                    kind = comp.type or "variable"
+                    if kind == "statement":
+                        kind = "variable"
+                    detail = comp.type or ""
+                    boost = 0
+                    if comp.name in self.namespace:
+                        detail = _describe_runtime_val(self.namespace[comp.name])
+                        boost = 2
+                    items.append(
+                        {
+                            "label": comp.name,
+                            "type": kind,
+                            "detail": detail,
+                            "boost": boost,
+                        }
+                    )
+                if items:
+                    return {"items": items}
+            except Exception:
+                pass
+
+        # Fallback: direct namespace / attribute introspection
+        dot_match = re.search(r"([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z0-9_]*)$", prefix_line)
+        if dot_match:
+            obj_name, attr_prefix = dot_match.group(1), dot_match.group(2)
+            obj = self.namespace.get(obj_name)
+            if obj is not None:
+                items = []
+                for attr in dir(obj):
+                    if attr.startswith("_") and not attr_prefix.startswith("_"):
+                        continue
+                    if attr.lower().startswith(attr_prefix.lower()):
+                        items.append({"label": attr, "type": "property", "detail": obj_name})
                 return {"items": items[:50]}
 
-        if jedi is None:
-            return {"items": []}
-
-        try:
-            interp = jedi.Interpreter(code, [self.namespace])
-            completions = interp.complete(line, col)
+        word_match = re.search(r"([A-Za-z_][A-Za-z0-9_]*)$", prefix_line)
+        if word_match:
+            w = word_match.group(1).lower()
             items = []
-            for comp in completions[:40]:
-                if comp.name.startswith("_") and not prefix_line.endswith("_"):
+            for k, v in self.namespace.items():
+                if k.startswith("_"):
                     continue
-                kind = comp.type or "variable"
-                if kind == "statement":
-                    kind = "variable"
-                items.append(
-                    {
-                        "label": comp.name,
-                        "type": kind,
-                        "detail": comp.type or "",
-                    }
-                )
-            return {"items": items}
-        except Exception:
-            return {"items": []}
+                if k.lower().startswith(w):
+                    items.append(
+                        {
+                            "label": k,
+                            "type": "variable",
+                            "detail": _describe_runtime_val(v),
+                            "boost": 2,
+                        }
+                    )
+            return {"items": items[:40]}
+
+        return {"items": []}
 
     def reset(self) -> dict[str, Any]:
         self.namespace.clear()

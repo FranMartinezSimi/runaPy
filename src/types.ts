@@ -106,8 +106,20 @@ export interface DbConnection {
   tables: string[];
 }
 
+export type ThemeId =
+  | "dark"
+  | "midnight"
+  | "dracula"
+  | "tokyo-night"
+  | "nord"
+  | "monokai"
+  | "gruvbox"
+  | "catppuccin"
+  | "solarized-dark"
+  | "light";
+
 export interface AppSettings {
-  theme: "dark" | "light" | "midnight";
+  theme: ThemeId;
   editorFontFamily: "JetBrains Mono" | "SF Mono" | "Fira Code";
   editorFontSize: number;
   showLineNumbers: boolean;

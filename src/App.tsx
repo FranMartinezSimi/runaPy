@@ -31,6 +31,7 @@ import {
   Settings,
   Square,
   Table2,
+  TerminalSquare,
   Trash2,
   Unplug,
   X,
@@ -38,11 +39,13 @@ import {
 import { CodeCellEditor } from "./components/CodeCellEditor";
 import { AutoHeightHtmlFrame } from "./components/AutoHeightHtmlFrame";
 import { MarkdownView, renderSafeMarkdown } from "./components/MarkdownView";
+import { TerminalPanel } from "./components/TerminalPanel";
 import type {
   AppSettings,
   CellModel,
   CellType,
   DbConnection,
+  ThemeId,
   DocumentFilePayload,
   ExecutionResult,
   WorkerStatus,
@@ -296,6 +299,8 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState<boolean>(true);
   const [collapsedFileGroups, setCollapsedFileGroups] = useState<Record<string, boolean>>({});
   const [outlineOnlyHeadings, setOutlineOnlyHeadings] = useState<boolean>(false);
+  const [terminalOpen, setTerminalOpen] = useState<boolean>(false);
+  const [terminalHeight, setTerminalHeight] = useState<number>(250);
   const [drawerWidth, setDrawerWidth] = useState<number>(235);
   const [splitPct, setSplitPct] = useState<number>(50);
   const [viewLayout, setViewLayout] = useState<ViewLayout>("both");
@@ -788,6 +793,7 @@ export function App() {
     export_ipynb: () => void;
     export_html: () => void;
     toggle_sidebar: () => void;
+    toggle_terminal: () => void;
     view_code: () => void;
     view_both: () => void;
     view_result: () => void;
@@ -802,9 +808,27 @@ export function App() {
     export_ipynb: () => handleExportIpynb(),
     export_html: () => handleExportHtml(),
     toggle_sidebar: () => setDrawerOpen((o) => !o),
+    toggle_terminal: () => setTerminalOpen((o) => !o),
     view_code: () => setViewLayout("code"),
     view_both: () => setViewLayout("both"),
     view_result: () => setViewLayout("result"),
+  };
+
+  const startTerminalResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = terminalHeight;
+    const onMove = (ev: MouseEvent) => {
+      const delta = startY - ev.clientY;
+      const maxH = Math.max(220, Math.floor(window.innerHeight * 0.72));
+      setTerminalHeight(Math.max(120, Math.min(maxH, startH + delta)));
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
   };
 
   useEffect(() => {
@@ -833,6 +857,9 @@ export function App() {
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
         setDrawerOpen((o) => !o);
+      } else if (e.ctrlKey && e.key === "`") {
+        e.preventDefault();
+        setTerminalOpen((o) => !o);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1516,6 +1543,13 @@ export function App() {
           </div>
           <div className="rail-group">
             <button
+              className={`rail-btn ${terminalOpen ? "active" : ""}`}
+              title="Terminal integrada (Ctrl+`)"
+              onClick={() => setTerminalOpen((o) => !o)}
+            >
+              <TerminalSquare size={17} />
+            </button>
+            <button
               className={`rail-btn ${drawerOpen && railTab === "packages" ? "active" : ""}`}
               title="Librerías (uv · PyPI)"
               onClick={() => toggleRailTab("packages")}
@@ -1911,12 +1945,19 @@ export function App() {
                       onChange={(e) =>
                         setSettings((s) => ({
                           ...s,
-                          theme: e.target.value as "dark" | "light" | "midnight",
+                          theme: e.target.value as ThemeId,
                         }))
                       }
                     >
-                      <option value="dark">Oscuro (por defecto)</option>
+                      <option value="dark">Runa Oscuro (por defecto)</option>
                       <option value="midnight">Midnight (alto contraste)</option>
+                      <option value="dracula">Dracula</option>
+                      <option value="tokyo-night">Tokyo Night</option>
+                      <option value="nord">Nord</option>
+                      <option value="monokai">Monokai</option>
+                      <option value="gruvbox">Gruvbox Dark</option>
+                      <option value="catppuccin">Catppuccin Mocha</option>
+                      <option value="solarized-dark">Solarized Dark</option>
                       <option value="light">Claro</option>
                     </select>
                   </div>
@@ -2110,7 +2151,8 @@ export function App() {
           </>
         )}
 
-        {/* Main Area: Welcome Screen (zero mocks!) OR Resizable Split Panes */}
+        {/* Main Area: Welcome Screen (zero mocks!) OR Resizable Split Panes + Integrated Terminal */}
+        <div className="main-stage">
         {cells.length === 0 ? (
           <div className="welcome-screen">
             <div className="welcome-card">
@@ -2398,6 +2440,7 @@ export function App() {
                             value={cell.content}
                             cellType={cell.cell_type}
                             sqlSchema={sqlSchema}
+                            workspaceFiles={files.map((f) => f.name)}
                             showLineNumbers={settings.showLineNumbers}
                             wordWrap={settings.wordWrap}
                             onChange={(next) => updateCellContent(cell.id, next)}
@@ -3054,6 +3097,16 @@ export function App() {
             )}
           </div>
         )}
+
+          <TerminalPanel
+            visible={terminalOpen}
+            height={terminalHeight}
+            workspaceDir={workspaceDir}
+            theme={settings.theme}
+            onResizeStart={startTerminalResize}
+            onClose={() => setTerminalOpen(false)}
+          />
+        </div>
       </div>
 
       {/* Project .venv Setup Modal when opening a folder without .venv or with a bare venv */}

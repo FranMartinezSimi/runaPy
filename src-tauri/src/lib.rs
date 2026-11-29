@@ -1,17 +1,20 @@
 mod format;
+mod pty;
 mod worker;
 
 use format::{export_ipynb, import_ipynb, parse_document, serialize_document, DocumentFile};
+use pty::PtyManager;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
-use tauri::{Emitter, State};
+use tauri::{AppHandle, Emitter, State};
 use worker::{WorkerStatus, WorkerSupervisor};
 
 pub struct AppState {
     pub worker: Arc<WorkerSupervisor>,
     pub workspace_dir: Mutex<PathBuf>,
+    pub pty: PtyManager,
 }
 
 /// Normalizes the Python worker's JSON-RPC cell result into the flat `CellResult`
@@ -471,6 +474,40 @@ fn list_workspace_files(
     Ok(WorkerSupervisor::list_workspace_files(guard.as_path()))
 }
 
+#[tauri::command]
+fn pty_spawn(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    cols: u16,
+    rows: u16,
+    cwd: Option<String>,
+) -> Result<(), String> {
+    let dir = match cwd {
+        Some(c) if !c.trim().is_empty() => PathBuf::from(c),
+        _ => state
+            .workspace_dir
+            .lock()
+            .map_err(|e| e.to_string())?
+            .clone(),
+    };
+    state.pty.spawn(app, cols, rows, &dir)
+}
+
+#[tauri::command]
+fn pty_write(state: State<'_, AppState>, data: String) -> Result<(), String> {
+    state.pty.write(&data)
+}
+
+#[tauri::command]
+fn pty_resize(state: State<'_, AppState>, cols: u16, rows: u16) -> Result<(), String> {
+    state.pty.resize(cols, rows)
+}
+
+#[tauri::command]
+fn pty_kill(state: State<'_, AppState>) {
+    state.pty.kill();
+}
+
 fn resolve_worker_dir() -> PathBuf {
     if let Ok(env_dir) = std::env::var("PYWORKBENCH_WORKER_DIR") {
         let p = PathBuf::from(env_dir);
@@ -512,6 +549,7 @@ pub fn run() {
     let state = AppState {
         worker: Arc::new(WorkerSupervisor::new(worker_dir)),
         workspace_dir: Mutex::new(workspace_dir),
+        pty: PtyManager::new(),
     };
 
     tauri::Builder::default()
@@ -575,12 +613,17 @@ pub fn run() {
                 MenuItemBuilder::with_id("toggle_sidebar", "Mostrar / Ocultar panel lateral")
                     .accelerator("CmdOrCtrl+B")
                     .build(app)?;
+            let toggle_terminal =
+                MenuItemBuilder::with_id("toggle_terminal", "Mostrar / Ocultar terminal")
+                    .accelerator("Ctrl+`")
+                    .build(app)?;
             let view_code = MenuItemBuilder::with_id("view_code", "Solo Código").build(app)?;
             let view_both = MenuItemBuilder::with_id("view_both", "Código + Resultado").build(app)?;
             let view_result = MenuItemBuilder::with_id("view_result", "Solo Resultado").build(app)?;
 
             let view_menu = SubmenuBuilder::new(app, "Ver")
                 .item(&toggle_sidebar)
+                .item(&toggle_terminal)
                 .separator()
                 .item(&view_code)
                 .item(&view_both)
@@ -628,6 +671,10 @@ pub fn run() {
             detach_db,
             list_connections,
             list_workspace_files,
+            pty_spawn,
+            pty_write,
+            pty_resize,
+            pty_kill,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
