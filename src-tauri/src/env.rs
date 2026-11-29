@@ -46,11 +46,62 @@ pub fn venv_has_worker_deps(venv_python: &Path) -> bool {
         .unwrap_or(false)
 }
 
+#[cfg(test)]
 pub fn resolve_worker_dir() -> PathBuf {
+    resolve_worker_dir_with_bundle(None, None)
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let ty = entry.file_type()?;
+        let target = dst.join(entry.file_name());
+        if ty.is_dir() {
+            copy_dir_recursive(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Resolves the writable worker directory across dev builds and packaged macOS/Linux bundles.
+/// If running from a read-only app bundle (`resource_dir/worker`), syncs the tiny (~35 KB)
+/// worker sources into `app_data_dir/worker` so `uv` can create its `.venv` there cleanly.
+pub fn resolve_worker_dir_with_bundle(
+    resource_dir: Option<&Path>,
+    app_data_dir: Option<&Path>,
+) -> PathBuf {
     if let Ok(env_dir) = std::env::var("PYWORKBENCH_WORKER_DIR") {
         let p = PathBuf::from(env_dir);
         if p.join("main.py").exists() {
             return p;
+        }
+    }
+
+    // Packaged bundle: sync bundled read-only worker sources into writable app_data_dir/worker
+    if let Some(res_dir) = resource_dir {
+        let bundled = res_dir.join("worker");
+        if bundled.join("main.py").exists() {
+            if let Some(data_dir) = app_data_dir {
+                let writable = data_dir.join("worker");
+                let _ = std::fs::create_dir_all(&writable);
+                for file in ["main.py", "pyproject.toml", "uv.lock"] {
+                    let src = bundled.join(file);
+                    if src.is_file() {
+                        let _ = std::fs::copy(&src, writable.join(file));
+                    }
+                }
+                let pkg_src = bundled.join("runa_worker");
+                if pkg_src.is_dir() {
+                    let _ = copy_dir_recursive(&pkg_src, &writable.join("runa_worker"));
+                }
+                if writable.join("main.py").exists() {
+                    return writable;
+                }
+            }
+            return bundled;
         }
     }
 
@@ -73,7 +124,7 @@ pub fn resolve_worker_dir() -> PathBuf {
         }
     }
 
-    PathBuf::from("/Users/juanfranciscomartinezsimi/Desktop/python-ide/worker")
+    PathBuf::from("worker")
 }
 
 /// Natural numeric, case-insensitive string ordering (e.g. `file_2.csv` < `file_10.csv`).

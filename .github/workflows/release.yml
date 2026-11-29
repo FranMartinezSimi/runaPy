@@ -1,0 +1,88 @@
+name: Release (macOS & Linux)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-tauri:
+    name: Build ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS Apple Silicon (aarch64)
+            platform: macos-latest
+            args: --target aarch64-apple-darwin
+          - label: macOS Intel (x86_64)
+            platform: macos-latest
+            args: --target x86_64-apple-darwin
+          - label: Linux (x86_64 AppImage + deb)
+            platform: ubuntu-22.04
+            args: ""
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux WebKitGTK & Tauri build deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      - name: Install frontend deps
+        run: pnpm install --frozen-lockfile
+
+      - name: Build & Upload Tauri Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "Runa v__VERSION__"
+          releaseBody: |
+            ## Runa — Python · DuckDB SQL · Markdown
+
+            Descargá el instalador correspondiente a tu sistema operativo:
+            - **macOS (Apple Silicon M1/M2/M3/M4):** `Runa_*_aarch64.dmg`
+            - **macOS (Intel):** `Runa_*_x64.dmg`
+            - **Linux (x86_64):** `.AppImage` o `.deb`
+
+            > **Requisito único:** tener [`uv`](https://docs.astral.sh/uv/) instalado en el sistema (`curl -LsSf https://astral.sh/uv/install.sh | sh`).
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}

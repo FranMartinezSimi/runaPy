@@ -9,7 +9,7 @@
     un <strong>worker Python aislado gestionado con <code>uv</code></strong>.
   </p>
   <p>
-    <code>~7.6 MiB .dmg</code> · <code>Sin Electron</code> · <code>Sin Jupyter / ZeroMQ</code> · <code>100% Local</code>
+    <code>~7.6 MiB .dmg</code> · <code>Sin Electron</code> · <code>Sin Jupyter / ZeroMQ</code> · <code>165 Tests</code> · <code>100% Local</code>
   </p>
 </div>
 
@@ -118,9 +118,9 @@ flowchart LR
 ## Cómo funciona cada subsistema
 
 ### 4.1 Worker Python + DuckDB sobre Unix Domain Socket
-Archivo: [`worker/main.py`](worker/main.py)
+Paquete: [`worker/runa_worker/`](worker/runa_worker/) (entrypoint delgado en [`worker/main.py`](worker/main.py))
 
-- **Protocolo:** Servidor secuencial JSON-RPC 2.0 sobre `AF_UNIX` (`SOCK_STREAM`) con mensajes delimitados por salto de línea (`\n`).
+- **Protocolo:** Servidor secuencial JSON-RPC 2.0 sobre `AF_UNIX` (`SOCK_STREAM`) con mensajes delimitados por salto de línea (`\n`) en `server.py`. Semántica POSIX de señales: `SIGINT` interrumpe únicamente la celda activa (se ignora en reposo) y `SIGTERM` apaga limpiamente el worker eliminando el archivo `.sock`.
 - **Métodos RPC implementados:**
   - `ping`: estado, versión exacta de Python (`sys.version`) y PID.
   - `run_python`: preprocesa magics Jupyter/Colab, parsea el AST (`ast.parse`), separa la última expresión (`ast.Expr`) para evaluarla y devolver su valor igual que un REPL, captura `stdout`/`stderr`, captura múltiples figuras de `matplotlib` (backend `Agg`) y calcula estadísticas numéricas (`count`, `mean`, `min`, `max`, `std`) para DataFrames.
@@ -264,20 +264,47 @@ Archivos: [`src-tauri/src/pty.rs`](src-tauri/src/pty.rs), [`src/components/Termi
 ```text
 python-ide/
 ├── index.html                           # Punto de entrada HTML (Vite)
-├── package.json                         # Dependencias frontend (React 19, CodeMirror 6, xterm, KaTeX)
+├── package.json                         # Dependencias frontend + scripts (dev, build, test, check)
 ├── pnpm-lock.yaml                       # Lockfile frontend
 ├── public/
 │   └── runa-logo.png                    # Ícono de marca Runa (Split Flow)
 ├── src/
 │   ├── main.tsx                         # Bootstrap React
-│   ├── App.tsx                          # Estado global, layout, menús, paneles, ejecución y modales
+│   ├── App.tsx                          # Orquestador principal de estado, ejecución y layout
 │   ├── types.ts                         # Contratos TypeScript (1:1 con Rust y Python worker)
-│   ├── styles.css                       # Sistema de diseño y 10 temas CSS (data-theme)
+│   ├── styles.css                       # Punto de entrada CSS (4 capas en orden de cascada)
+│   ├── styles/
+│   │   ├── tokens.css                   # Variables :root y resets base
+│   │   ├── layout.css                   # TopBar, StatusBar, IconRail, Drawer, Split Panes
+│   │   ├── components.css               # Celdas, tablas, Inspector, DocumentPreview, Terminal, CM6
+│   │   └── themes.css                   # 10 temas clásicos (data-theme)
+│   ├── lib/                             # Lógica pura testeada con Vitest
+│   │   ├── outline.ts                   # Construcción jerárquica del índice de celdas
+│   │   ├── pypi.ts                      # Alias PyPI y extracción de ModuleNotFoundError
+│   │   ├── files.ts                     # Ordenamiento natural y agrupación de archivos
+│   │   ├── cells.ts                     # Hash/stale de celdas, formateo de bytes e imágenes
+│   │   ├── settings.ts                  # Persistencia segura en localStorage
+│   │   ├── exportHtml.ts                # Generador de informe HTML standalone
+│   │   └── __tests__/                   # 6 suites Vitest (52 tests unitarios y de casos borde)
+│   ├── hooks/                           # Hooks de dominio React
+│   │   ├── useWorkerLifecycle.ts        # Arranque, polling de métricas CPU/RAM, .venv y Python
+│   │   ├── useDocumentIO.ts             # Abrir/guardar .py/.ipynb, carpetas y exportación HTML
+│   │   └── useResizablePanes.ts         # Resize interactivo de drawer, split y terminal
 │   └── components/
+│       ├── TopBar.tsx                   # Barra superior minimalista con switcher de íconos
+│       ├── StatusBar.tsx                # Barra inferior (Run Stale, Sample, Monitor, Python, Reiniciar)
+│       ├── IconRail.tsx                 # Rail vertical izquierdo
+│       ├── WelcomeScreen.tsx            # Pantalla de bienvenida sin mocks
+│       ├── CellsColumn.tsx              # Columna de celdas editables + consola + resumen numérico
+│       ├── DocumentPreviewPane.tsx      # Vista Documento viva con scroll sincronizado
+│       ├── InspectorPane.tsx            # Inspector enfocado (pin, ordenamiento, paginación, esquema)
 │       ├── CodeCellEditor.tsx           # Editor CodeMirror 6 (autocompletado, pares, keymaps)
 │       ├── MarkdownView.tsx             # Renderer Markdown GFM + KaTeX + DOMPurify
 │       ├── AutoHeightHtmlFrame.tsx      # Iframe sandboxed con ResizeObserver para _repr_html_
-│       └── TerminalPanel.tsx            # Terminal xterm.js conectada al PTY de Rust
+│       ├── TerminalPanel.tsx            # Terminal xterm.js conectada al PTY de Rust
+│       ├── EnvSetupModal.tsx            # Modal de creación/bootstrap de .venv
+│       ├── LightboxModal.tsx            # Zoom modal de gráficos Matplotlib
+│       └── drawers/                     # 6 cajones laterales (Files, Outline, Vars, Connections, Packages, Settings)
 ├── src-tauri/
 │   ├── Cargo.toml                       # Dependencias Rust (tauri 2, tokio, libc, portable-pty)
 │   ├── Cargo.lock                       # Lockfile Rust
@@ -285,14 +312,25 @@ python-ide/
 │   ├── icons/                           # Íconos macOS HIG (.icns y PNGs transparentes)
 │   └── src/
 │       ├── main.rs                      # Entrypoint binario
-│       ├── lib.rs                       # Comandos Tauri, normalización IPC, menú nativo y tests
+│       ├── lib.rs                       # AppState, registro de comandos Tauri y bootstrap
 │       ├── worker.rs                    # Supervisor POSIX PGID, UDS RPC, uv venv y métricas ps
 │       ├── format.rs                    # Parser/serializer PEP 723 .py e import/export .ipynb
+│       ├── normalize.rs                 # Normalizador de respuestas JSON-RPC → contrato plano frontend
+│       ├── menu.rs                      # Menú nativo macOS y evento menu-action
+│       ├── env.rs                       # Resolución de uv, .venv, worker_dir y orden natural Unicode
 │       └── pty.rs                       # Gestor de pseudo-terminal nativo (portable-pty)
 └── worker/
-    ├── pyproject.toml                   # Dependencias base del worker (duckdb, pandas, polars, jedi...)
+    ├── pyproject.toml                   # Dependencias base del worker + dev (pytest)
     ├── uv.lock                          # Lockfile reproducible del worker
-    └── main.py                          # Servidor JSON-RPC 2.0 Python + DuckDB + magics
+    ├── main.py                          # Entrypoint CLI delgado (--socket)
+    ├── runa_worker/                     # Paquete modular del worker
+    │   ├── engine.py                    # WorkerEngine (AST, ejecución Python, fetch_rows, dispatch RPC)
+    │   ├── magics.py                    # Preprocesador !pip → uv pip, !cmd y %magics
+    │   ├── serializer.py                # Serialización tabular estricta, stats numéricas y Matplotlib PNG
+    │   ├── sql_engine.py                # DuckDB in-memory zero-copy y ATTACH DB
+    │   ├── completion.py                # Autocompletado 4 capas (DF cols, archivos, Jedi, fallback)
+    │   └── server.py                    # Servidor Unix Domain Socket JSON-RPC 2.0 + SIGINT/SIGTERM
+    └── tests/                           # 6 suites Pytest (73 tests unitarios, edge cases y E2E UDS)
 ```
 
 ---
@@ -309,7 +347,7 @@ python-ide/
 # Dependencias frontend
 pnpm install
 
-# Entorno base del worker Python
+# Entorno base del worker Python (incluye pytest)
 uv sync --project worker
 ```
 
@@ -318,16 +356,17 @@ uv sync --project worker
 pnpm tauri dev
 ```
 
-### 3. Verificar compilación y tests
+### 3. Suite completa de validación (`165 tests`)
 ```bash
-# Typecheck + build de producción del frontend
-pnpm build
+# Comando único: corre Vitest (52) + tsc/vite build + Cargo test (40) + Pytest (73)
+pnpm check
 
-# Tests unitarios de Rust (parser PEP 723, normalizador IPC, resolución de worker)
-cargo test --manifest-path src-tauri/Cargo.toml
-
-# Verificación sintáctica del worker Python
-python3 -m py_compile worker/main.py
+# O por separado:
+pnpm test                                                          # 52 tests Vitest (src/lib/)
+pnpm build                                                         # tsc + vite build
+pnpm test:rust                                                     # 40 tests Cargo (src-tauri/)
+pnpm test:worker                                                   # 73 tests Pytest (worker/ + E2E UDS)
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
 
 ### 4. Compilar aplicación nativa para macOS (`.app` y `.dmg`)

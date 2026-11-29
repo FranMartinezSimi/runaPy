@@ -5,7 +5,7 @@ mod normalize;
 mod pty;
 mod worker;
 
-use env::resolve_worker_dir;
+use env::resolve_worker_dir_with_bundle;
 use format::{export_ipynb, import_ipynb, parse_document, serialize_document, DocumentFile};
 use menu::setup_app_menu;
 use normalize::{normalize_cell_result, normalize_vars_result};
@@ -13,7 +13,7 @@ use pty::PtyManager;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use worker::{WorkerStatus, WorkerSupervisor};
 
 pub struct AppState {
@@ -327,22 +327,25 @@ fn pty_kill(state: State<'_, AppState>) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let worker_dir = resolve_worker_dir();
-    let workspace_dir = worker_dir
-        .parent()
-        .map(|p| p.to_path_buf())
-        .unwrap_or_else(|| PathBuf::from("."));
-
-    let state = AppState {
-        worker: Arc::new(WorkerSupervisor::new(worker_dir)),
-        workspace_dir: Mutex::new(workspace_dir),
-        pty: PtyManager::new(),
-    };
-
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(state)
-        .setup(|app| setup_app_menu(app).map_err(Into::into))
+        .setup(|app| {
+            let res_dir = app.path().resource_dir().ok();
+            let data_dir = app.path().app_data_dir().ok();
+            let worker_dir =
+                resolve_worker_dir_with_bundle(res_dir.as_deref(), data_dir.as_deref());
+            let workspace_dir = std::env::var("HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| PathBuf::from("."));
+
+            app.manage(AppState {
+                worker: Arc::new(WorkerSupervisor::new(worker_dir)),
+                workspace_dir: Mutex::new(workspace_dir),
+                pty: PtyManager::new(),
+            });
+
+            setup_app_menu(app).map_err(Into::into)
+        })
         .invoke_handler(tauri::generate_handler![
             start_worker,
             get_worker_status,

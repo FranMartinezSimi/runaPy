@@ -1,8 +1,9 @@
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{App, Emitter, Runtime};
 
-/// Builds the native macOS application menu for Runa.
+/// Builds the native application menu for Runa (macOS AppMenu + cross-platform File/Edit/View).
 pub fn build_app_menu<R: Runtime>(app: &App<R>) -> tauri::Result<Menu<R>> {
+    #[cfg(target_os = "macos")]
     let app_menu = SubmenuBuilder::new(app, "Runa")
         .item(&PredefinedMenuItem::about(app, Some("Acerca de Runa"), None)?)
         .separator()
@@ -76,8 +77,11 @@ pub fn build_app_menu<R: Runtime>(app: &App<R>) -> tauri::Result<Menu<R>> {
         .item(&view_result)
         .build()?;
 
-    MenuBuilder::new(app)
-        .item(&app_menu)
+    let builder = MenuBuilder::new(app);
+    #[cfg(target_os = "macos")]
+    let builder = builder.item(&app_menu);
+
+    builder
         .item(&file_menu)
         .item(&edit_menu)
         .item(&view_menu)
