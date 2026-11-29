@@ -1,0 +1,193 @@
+/* Light & Dark theme palettes */
+[data-theme="midnight"] {
+  --bg-app: #06070a;
+  --bg-panel: #0b0d13;
+  --bg-surface: #111520;
+  --bg-elevated: #171d2c;
+  --border-subtle: #1e2638;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #5b6880;
+}
+
+[data-theme="dracula"] {
+  --bg-app: #21222c;
+  --bg-panel: #282a36;
+  --bg-surface: #303341;
+  --bg-elevated: #383c4e;
+  --border-subtle: #44475a;
+  --border-active: #bd93f9;
+  --text-primary: #f8f8f2;
+  --text-secondary: #cfd2e6;
+  --text-muted: #6272a4;
+  --accent-py: #bd93f9;
+  --accent-sql: #8be9fd;
+  --accent-ok: #50fa7b;
+  --accent-stale: #ffb86c;
+  --accent-err: #ff5555;
+}
+
+[data-theme="tokyo-night"] {
+  --bg-app: #16161e;
+  --bg-panel: #1a1b26;
+  --bg-surface: #202330;
+  --bg-elevated: #282c3e;
+  --border-subtle: #2f3549;
+  --border-active: #7aa2f7;
+  --text-primary: #c0caf5;
+  --text-secondary: #9aa5ce;
+  --text-muted: #565f89;
+  --accent-py: #7aa2f7;
+  --accent-sql: #7dcfff;
+  --accent-ok: #9ece6a;
+  --accent-stale: #e0af68;
+  --accent-err: #f7768e;
+}
+
+[data-theme="nord"] {
+  --bg-app: #242933;
+  --bg-panel: #2e3440;
+  --bg-surface: #353c4a;
+  --bg-elevated: #3b4252;
+  --border-subtle: #434c5e;
+  --border-active: #88c0d0;
+  --text-primary: #eceff4;
+  --text-secondary: #d8dee9;
+  --text-muted: #7b88a1;
+  --accent-py: #81a1c1;
+  --accent-sql: #88c0d0;
+  --accent-ok: #a3be8c;
+  --accent-stale: #ebcb8b;
+  --accent-err: #bf616a;
+}
+
+[data-theme="monokai"] {
+  --bg-app: #1e1f1c;
+  --bg-panel: #272822;
+  --bg-surface: #2f3029;
+  --bg-elevated: #383a31;
+  --border-subtle: #49483e;
+  --border-active: #a6e22e;
+  --text-primary: #f8f8f2;
+  --text-secondary: #cfcfc2;
+  --text-muted: #75715e;
+  --accent-py: #66d9ef;
+  --accent-sql: #a6e22e;
+  --accent-ok: #a6e22e;
+  --accent-stale: #fd971f;
+  --accent-err: #f92672;
+}
+
+[data-theme="gruvbox"] {
+  --bg-app: #1d2021;
+  --bg-panel: #282828;
+  --bg-surface: #32302f;
+  --bg-elevated: #3c3836;
+  --border-subtle: #504945;
+  --border-active: #fabd2f;
+  --text-primary: #ebdbb2;
+  --text-secondary: #d5c4a1;
+  --text-muted: #928374;
+  --accent-py: #83a598;
+  --accent-sql: #8ec07c;
+  --accent-ok: #b8bb26;
+  --accent-stale: #fabd2f;
+  --accent-err: #fb4934;
+}
+
+[data-theme="catppuccin"] {
+  --bg-app: #181825;
+  --bg-panel: #1e1e2e;
+  --bg-surface: #252537;
+  --bg-elevated: #313244;
+  --border-subtle: #45475a;
+  --border-active: #cba6f7;
+  --text-primary: #cdd6f4;
+  --text-secondary: #bac2de;
+  --text-muted: #7f849c;
+  --accent-py: #89b4fa;
+  --accent-sql: #94e2d5;
+  --accent-ok: #a6e3a1;
+  --accent-stale: #f9e2af;
+  --accent-err: #f38ba8;
+}
+
+[data-theme="solarized-dark"] {
+  --bg-app: #00212b;
+  --bg-panel: #002b36;
+  --bg-surface: #073642;
+  --bg-elevated: #0d414f;
+  --border-subtle: #194b59;
+  --border-active: #268bd2;
+  --text-primary: #eee8d5;
+  --text-secondary: #93a1a1;
+  --text-muted: #586e75;
+  --accent-py: #268bd2;
+  --accent-sql: #2aa198;
+  --accent-ok: #859900;
+  --accent-stale: #b58900;
+  --accent-err: #dc322f;
+}
+
+[data-theme="light"] {
+  --bg-app: #f8fafc;
+  --bg-panel: #ffffff;
+  --bg-surface: #f1f5f9;
+  --bg-elevated: #e2e8f0;
+  --border-subtle: #cbd5e1;
+  --border-active: #2563eb;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent-py: #2563eb;
+  --accent-sql: #0d9488;
+  --accent-md: #475569;
+  --accent-ok: #16a34a;
+  --accent-stale: #d97706;
+  --accent-err: #dc2626;
+}
+
+[data-theme="light"] .icon-rail {
+  background: #f1f5f9;
+}
+
+[data-theme="light"] .inspector {
+  background: #f8fafc;
+}
+
+[data-theme="light"] .cell-card.active {
+  background: #eff6ff;
+}
+
+[data-theme="light"] .preview-block {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 2px solid transparent;
+}
+
+[data-theme="light"] .preview-block.preview-md {
+  background: transparent;
+  border-color: transparent;
+}
+
+[data-theme="light"] .preview-block.focused {
+  background: #f8fafc;
+  border-left-color: var(--border-active);
+}
+
+[data-theme="light"] tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+[data-theme="light"] .welcome-btn.primary {
+  background: #eff6ff;
+  border-color: #3b82f6;
+}
+
+[data-theme="light"] .md-content h2 {
+  color: #334155;
+}
+
+[data-theme="light"] .md-content h3 {
+  color: #2563eb;
+}

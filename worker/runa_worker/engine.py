@@ -1,0 +1,313 @@
+"""Core WorkerEngine orchestrating Python execution, DuckDB SQL, vars and RPC dispatch."""
+
+import ast
+import contextlib
+import gc
+import io
+import os
+import sys
+import time
+import traceback
+from typing import Any
+
+import duckdb
+import matplotlib.pyplot as plt
+import pandas as pd
+
+from .completion import complete_code
+from .magics import preprocess_jupyter_magics, resolve_uv, run_shell_magic
+from .serializer import (
+    build_table_fields,
+    capture_figures,
+    is_dataframe,
+    is_series,
+    is_tabular,
+    list_namespace_vars,
+    pl,
+    serialize_cell_value,
+    to_pandas_view,
+)
+from .sql_engine import SqlSession
+
+
+class WorkerEngine:
+    def __init__(self) -> None:
+        self.namespace: dict[str, Any] = {
+            "pd": pd,
+            "duckdb": duckdb,
+            "plt": plt,
+        }
+        if pl is not None:
+            self.namespace["pl"] = pl
+        self.sql = SqlSession()
+
+    @property
+    def conn(self):
+        return self.sql.conn
+
+    @property
+    def _registered_tables(self) -> set[str]:
+        return self.sql.registered_tables
+
+    @property
+    def _attached_dbs(self) -> dict[str, dict[str, Any]]:
+        return self.sql.attached_dbs
+
+    # Helper wrappers preserved for backwards-compatible unit tests & internal reuse
+    @staticmethod
+    def _resolve_uv() -> str | None:
+        return resolve_uv()
+
+    @staticmethod
+    def _preprocess_jupyter_magics(code: str) -> str:
+        return preprocess_jupyter_magics(code)
+
+    def _run_shell_magic(self, raw_cmd: str) -> None:
+        run_shell_magic(raw_cmd, uv_resolver=self._resolve_uv)
+
+    @staticmethod
+    def _is_dataframe(obj: Any) -> bool:
+        return is_dataframe(obj)
+
+    @staticmethod
+    def _is_series(obj: Any) -> bool:
+        return is_series(obj)
+
+    @staticmethod
+    def _is_tabular(obj: Any) -> bool:
+        return is_tabular(obj)
+
+    @staticmethod
+    def _to_pandas_view(obj: Any) -> pd.DataFrame:
+        return to_pandas_view(obj)
+
+    @staticmethod
+    def _serialize_cell_value(val: Any) -> Any:
+        return serialize_cell_value(val)
+
+    def run_python(self, params: dict[str, Any]) -> dict[str, Any]:
+        code = params.get("code", "")
+        t0 = time.perf_counter()
+        stdout_buf = io.StringIO()
+        stderr_buf = io.StringIO()
+        result_obj: Any = None
+        result_var: str | None = None
+        error_type: str | None = None
+        error_msg: str | None = None
+        tb_str: str | None = None
+
+        try:
+            transformed = self._preprocess_jupyter_magics(code)
+            self.namespace["__runa_shell__"] = self._run_shell_magic
+            tree = ast.parse(transformed, filename="<cell>", mode="exec")
+            last_expr = None
+            if tree.body and isinstance(tree.body[-1], ast.Expr):
+                last_expr = ast.Expression(body=tree.body.pop().value)
+                ast.fix_missing_locations(last_expr)
+
+            if last_expr is None and tree.body and isinstance(tree.body[-1], ast.Assign):
+                target = tree.body[-1].targets[0]
+                if isinstance(target, ast.Name):
+                    result_var = target.id
+            elif last_expr is not None and isinstance(last_expr.body, ast.Name):
+                result_var = last_expr.body.id
+
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(
+                stderr_buf
+            ):
+                if tree.body:
+                    exec(compile(tree, "<cell>", "exec"), self.namespace)
+                if last_expr is not None:
+                    result_obj = eval(
+                        compile(last_expr, "<cell>", "eval"), self.namespace
+                    )
+                elif result_var and result_var in self.namespace:
+                    result_obj = self.namespace[result_var]
+        except KeyboardInterrupt:
+            error_type = "KeyboardInterrupt"
+            error_msg = "Ejecución cancelada por el usuario"
+            tb_str = "KeyboardInterrupt: ejecución detenida limpiamente (SIGINT)."
+        except Exception as exc:
+            error_type = type(exc).__name__
+            error_msg = str(exc)
+            tb_str = traceback.format_exc()
+
+        duration_ms = round((time.perf_counter() - t0) * 1000, 1)
+        images = capture_figures()
+
+        res: dict[str, Any] = {
+            "ok": error_type is None,
+            "kind": "empty",
+            "duration_ms": duration_ms,
+            "stdout": stdout_buf.getvalue(),
+            "stderr": stderr_buf.getvalue(),
+        }
+
+        if error_type is not None:
+            res["error_type"] = error_type
+            res["error_msg"] = error_msg
+            res["traceback"] = tb_str
+            return res
+
+        if images:
+            res["images_png_base64"] = images
+            res["image_png_base64"] = images[-1]
+
+        if result_obj is not None and is_tabular(result_obj):
+            res.update(build_table_fields(result_obj, result_var, 0, 100))
+        elif images:
+            res["kind"] = "image"
+            if result_var is not None:
+                res["var_name"] = result_var
+        elif result_obj is not None:
+            repr_html = getattr(result_obj, "_repr_html_", None)
+            if callable(repr_html):
+                try:
+                    html_str = repr_html()
+                    if isinstance(html_str, str) and html_str.strip():
+                        res["kind"] = "html"
+                        res["html_output"] = html_str
+                        if result_var is not None:
+                            res["var_name"] = result_var
+                        return res
+                except Exception:
+                    pass
+            res["kind"] = "value"
+            if result_var is not None:
+                res["var_name"] = result_var
+            res["value_type"] = type(result_obj).__name__
+            res["value_repr"] = repr(result_obj)
+
+        return res
+
+    def run_sql(self, params: dict[str, Any]) -> dict[str, Any]:
+        return self.sql.run_sql(params, self.namespace)
+
+    def fetch_rows(self, params: dict[str, Any]) -> dict[str, Any]:
+        var_name = params.get("var_name", "")
+        offset = int(params.get("offset", 0))
+        limit = int(params.get("limit", 100))
+        sort_by = params.get("sort_by")
+        sort_dir = params.get("sort_dir", "asc")
+        if var_name not in self.namespace:
+            raise KeyError(f"Variable '{var_name}' no encontrada en memoria")
+        target = self.namespace[var_name]
+        if sort_by is not None and sort_by != "":
+            pdf = to_pandas_view(target)
+            if sort_by in pdf.columns:
+                ascending = sort_dir != "desc"
+                try:
+                    target = pdf.sort_values(
+                        by=sort_by,
+                        ascending=ascending,
+                        na_position="last",
+                        kind="mergesort",
+                    )
+                except TypeError:
+                    def _safe_sort_key(val: Any) -> str | None:
+                        if val is None:
+                            return None
+                        try:
+                            na = pd.isna(val)
+                            if isinstance(na, bool) and na:
+                                return None
+                        except Exception:
+                            pass
+                        return str(val)
+
+                    target = pdf.sort_values(
+                        by=sort_by,
+                        ascending=ascending,
+                        na_position="last",
+                        kind="mergesort",
+                        key=lambda s: s.map(_safe_sort_key),
+                    )
+        fields = build_table_fields(target, var_name, offset, limit)
+        return {
+            "ok": True,
+            "offset": offset,
+            "limit": limit,
+            "sort_by": sort_by,
+            "sort_dir": sort_dir,
+            **fields,
+        }
+
+    def set_cwd(self, params: dict[str, Any]) -> dict[str, Any]:
+        path = params.get("path", "")
+        if path and os.path.isdir(path):
+            os.chdir(path)
+        return {"ok": True, "cwd": os.getcwd()}
+
+    def attach_db(self, params: dict[str, Any]) -> dict[str, Any]:
+        return self.sql.attach_db(params)
+
+    def detach_db(self, params: dict[str, Any]) -> dict[str, Any]:
+        return self.sql.detach_db(params)
+
+    def list_connections(self) -> dict[str, Any]:
+        return self.sql.list_connections()
+
+    def list_vars(self) -> dict[str, Any]:
+        return list_namespace_vars(self.namespace)
+
+    def complete(self, params: dict[str, Any]) -> dict[str, Any]:
+        return complete_code(params, self.namespace)
+
+    def reset(self) -> dict[str, Any]:
+        self.namespace.clear()
+        self.namespace = {"pd": pd, "duckdb": duckdb, "plt": plt}
+        if pl is not None:
+            self.namespace["pl"] = pl
+        self.sql.reset()
+        plt.close("all")
+        gc.collect()
+        return {"ok": True}
+
+    def dispatch(self, req: dict[str, Any]) -> dict[str, Any]:
+        req_id = req.get("id")
+        method = req.get("method")
+        params = req.get("params") or {}
+        try:
+            if method == "ping":
+                res = {
+                    "status": "ok",
+                    "python_version": sys.version.split()[0],
+                    "pid": os.getpid(),
+                }
+            elif method == "run_python":
+                res = self.run_python(params)
+            elif method == "run_sql":
+                res = self.run_sql(params)
+            elif method == "fetch_rows":
+                res = self.fetch_rows(params)
+            elif method == "list_vars":
+                res = self.list_vars()
+            elif method == "complete":
+                res = self.complete(params)
+            elif method == "set_cwd":
+                res = self.set_cwd(params)
+            elif method == "attach_db":
+                res = self.attach_db(params)
+            elif method == "detach_db":
+                res = self.detach_db(params)
+            elif method == "list_connections":
+                res = self.list_connections()
+            elif method == "reset":
+                res = self.reset()
+            else:
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32601, "message": f"Unknown method: {method}"},
+                }
+            return {"jsonrpc": "2.0", "id": req_id, "result": res}
+        except Exception as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {
+                    "code": -32000,
+                    "message": str(exc),
+                    "traceback": traceback.format_exc(),
+                },
+            }

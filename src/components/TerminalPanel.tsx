@@ -221,20 +221,25 @@ export function TerminalPanel({
       invoke("pty_write", { data }).catch(() => {});
     });
 
+    let cancelled = false;
     let unlistenData: (() => void) | null = null;
     let unlistenExit: (() => void) | null = null;
 
     listen<string>("pty-data", (ev) => {
-      term.write(ev.payload);
+      if (!cancelled) term.write(ev.payload);
     }).then((fn) => {
-      unlistenData = fn;
+      if (cancelled) fn();
+      else unlistenData = fn;
     });
 
     listen("pty-exit", () => {
-      setExited(true);
-      term.writeln("\r\n\x1b[90m[Sesión terminada — presioná ↻ para reiniciar]\x1b[0m");
+      if (!cancelled) {
+        setExited(true);
+        term.writeln("\r\n\x1b[90m[Sesión terminada — presioná ↻ para reiniciar]\x1b[0m");
+      }
     }).then((fn) => {
-      unlistenExit = fn;
+      if (cancelled) fn();
+      else unlistenExit = fn;
     });
 
     let rafId = 0;
@@ -255,6 +260,7 @@ export function TerminalPanel({
     ro.observe(hostRef.current);
 
     return () => {
+      cancelled = true;
       cancelAnimationFrame(rafId);
       ro.disconnect();
       dataDisp.dispose();

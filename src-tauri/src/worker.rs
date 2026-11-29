@@ -1,3 +1,4 @@
+use crate::env;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::os::unix::process::CommandExt;
@@ -9,7 +10,16 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::sync::Mutex;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+const BASE_WORKER_DEPS: &[&str] = &[
+    "duckdb",
+    "pandas",
+    "polars",
+    "pyarrow",
+    "matplotlib",
+    "jedi",
+];
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct WorkerStatus {
     pub running: bool,
     pub pid: Option<u32>,
@@ -60,47 +70,16 @@ impl WorkerSupervisor {
         }
     }
 
-    fn resolve_uv() -> String {
-        if let Ok(home) = std::env::var("HOME") {
-            for rel in [".local/bin/uv", ".cargo/bin/uv"] {
-                let p = PathBuf::from(&home).join(rel);
-                if p.exists() {
-                    return p.to_string_lossy().to_string();
-                }
-            }
-        }
-        for candidate in ["/opt/homebrew/bin/uv", "/usr/local/bin/uv", "uv"] {
-            if candidate == "uv" || Path::new(candidate).exists() {
-                return candidate.to_string();
-            }
-        }
-        "uv".to_string()
+    pub fn resolve_uv() -> String {
+        env::resolve_uv()
     }
 
     pub fn find_existing_venv_python(dir: &Path) -> Option<PathBuf> {
-        for rel in [
-            ".venv/bin/python",
-            ".venv/bin/python3",
-            "venv/bin/python",
-            "venv/bin/python3",
-        ] {
-            let p = dir.join(rel);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-        None
+        env::find_existing_venv_python(dir)
     }
 
     pub fn venv_has_worker_deps(venv_python: &Path) -> bool {
-        Command::new(venv_python)
-            .args(["-c", "import duckdb, pandas, matplotlib"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
+        env::venv_has_worker_deps(venv_python)
     }
 
     pub async fn start(&self) -> Result<WorkerStatus, String> {
@@ -155,8 +134,8 @@ impl WorkerSupervisor {
         cmd.arg("--socket")
             .arg(&self.socket_path)
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
 
         if let Some(ref cwd) = *self.active_cwd.lock().await {
             if cwd.is_dir() {
@@ -185,11 +164,9 @@ impl WorkerSupervisor {
         // Wait up to 25s (first uv sync may take a few seconds) for UDS readiness
         let mut ready = false;
         for _ in 0..250 {
-            if self.socket_path.exists() {
-                if UnixStream::connect(&self.socket_path).await.is_ok() {
-                    ready = true;
-                    break;
-                }
+            if self.socket_path.exists() && UnixStream::connect(&self.socket_path).await.is_ok() {
+                ready = true;
+                break;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -425,7 +402,7 @@ impl WorkerSupervisor {
             .arg("install")
             .arg("--python")
             .arg(&venv_py)
-            .args(["duckdb", "pandas", "polars", "pyarrow", "matplotlib", "jedi"])
+            .args(BASE_WORKER_DEPS)
             .output()
             .await
             .map_err(|e| format!("Error ejecutando uv pip install: {}", e))?;
@@ -489,7 +466,7 @@ impl WorkerSupervisor {
             .arg(&project_dir)
             .arg("--python")
             .arg(&py_ver)
-            .args(["duckdb", "pandas", "polars", "pyarrow", "matplotlib", "jedi"])
+            .args(BASE_WORKER_DEPS)
             .output()
             .await
             .map_err(|e| format!("Error instalando dependencias base en proyecto: {}", e))?;
@@ -563,7 +540,7 @@ impl WorkerSupervisor {
                 .arg("install")
                 .arg("--python")
                 .arg(&venv_py)
-                .args(["duckdb", "pandas", "polars", "pyarrow", "matplotlib", "jedi"])
+                .args(BASE_WORKER_DEPS)
                 .output()
                 .await
                 .map_err(|e| format!("Error instalando dependencias: {}", e))?;
@@ -594,37 +571,7 @@ impl WorkerSupervisor {
     }
 
     pub fn list_workspace_files(dir: &Path) -> Vec<Value> {
-        let mut items = Vec::new();
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with('.') || name == "__pycache__" || name == "node_modules" {
-                    continue;
-                }
-                if path.is_file() {
-                    let ext = path
-                        .extension()
-                        .and_then(|e| e.to_str())
-                        .unwrap_or("")
-                        .to_lowercase();
-                    let category = match ext.as_str() {
-                        "csv" | "parquet" | "xlsx" | "json" | "tsv" | "sqlite" | "db" | "duckdb" => "dataset",
-                        "py" | "ipynb" => "document",
-                        "pdf" | "html" | "png" | "svg" => "export",
-                        _ => "other",
-                    };
-                    let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
-                    items.push(json!({
-                        "name": name,
-                        "path": path.to_string_lossy(),
-                        "category": category,
-                        "size_bytes": size,
-                    }));
-                }
-            }
-        }
-        items
+        env::list_workspace_files(dir)
     }
 }
 
@@ -640,5 +587,181 @@ impl Drop for WorkerSupervisor {
         if self.socket_path.exists() {
             let _ = std::fs::remove_file(&self.socket_path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(prefix: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "runa_test_{}_{}",
+                prefix,
+                uuid::Uuid::new_v4().simple()
+            ));
+            fs::create_dir_all(&dir).expect("create temp test dir");
+            Self(dir)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn find_existing_venv_python_detects_dot_venv() {
+        let tmp = TempDir::new("dot_venv");
+        let py = tmp.path().join(".venv/bin/python");
+        fs::create_dir_all(py.parent().unwrap()).unwrap();
+        fs::write(&py, b"").unwrap();
+
+        assert_eq!(WorkerSupervisor::find_existing_venv_python(tmp.path()), Some(py));
+    }
+
+    #[test]
+    fn find_existing_venv_python_detects_venv_and_prefers_dot_venv() {
+        let tmp = TempDir::new("venv_fallback");
+        let venv_py = tmp.path().join("venv/bin/python3");
+        fs::create_dir_all(venv_py.parent().unwrap()).unwrap();
+        fs::write(&venv_py, b"").unwrap();
+
+        assert_eq!(
+            WorkerSupervisor::find_existing_venv_python(tmp.path()),
+            Some(venv_py)
+        );
+
+        let dot_venv_py = tmp.path().join(".venv/bin/python");
+        fs::create_dir_all(dot_venv_py.parent().unwrap()).unwrap();
+        fs::write(&dot_venv_py, b"").unwrap();
+
+        assert_eq!(
+            WorkerSupervisor::find_existing_venv_python(tmp.path()),
+            Some(dot_venv_py)
+        );
+    }
+
+    #[test]
+    fn find_existing_venv_python_returns_none_when_absent() {
+        let tmp = TempDir::new("no_venv");
+        assert_eq!(WorkerSupervisor::find_existing_venv_python(tmp.path()), None);
+    }
+
+    #[test]
+    fn list_workspace_files_sorts_naturally_and_classifies_categories() {
+        let tmp = TempDir::new("workspace_sort");
+        for name in [
+            "parte_10.csv",
+            "parte_2.csv",
+            "parte_1.csv",
+            "analisis.py",
+            "notebook.ipynb",
+            "datos.parquet",
+            "reporte.html",
+            "notas.txt",
+        ] {
+            fs::write(tmp.path().join(name), b"abc").unwrap();
+        }
+
+        let files = WorkerSupervisor::list_workspace_files(tmp.path());
+        let names: Vec<&str> = files
+            .iter()
+            .filter_map(|v| v["name"].as_str())
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "analisis.py",
+                "datos.parquet",
+                "notas.txt",
+                "notebook.ipynb",
+                "parte_1.csv",
+                "parte_2.csv",
+                "parte_10.csv",
+                "reporte.html",
+            ]
+        );
+
+        let by_name = |target: &str| {
+            files
+                .iter()
+                .find(|v| v["name"] == target)
+                .expect("file present")
+        };
+        assert_eq!(by_name("parte_1.csv")["category"], "dataset");
+        assert_eq!(by_name("datos.parquet")["category"], "dataset");
+        assert_eq!(by_name("analisis.py")["category"], "document");
+        assert_eq!(by_name("notebook.ipynb")["category"], "document");
+        assert_eq!(by_name("reporte.html")["category"], "export");
+        assert_eq!(by_name("notas.txt")["category"], "other");
+        assert_eq!(by_name("parte_1.csv")["size_bytes"], 3);
+    }
+
+    #[test]
+    fn list_workspace_files_ignores_hidden_venv_pycache_and_node_modules() {
+        let tmp = TempDir::new("workspace_ignore");
+        fs::write(tmp.path().join(".env"), b"SECRET=1").unwrap();
+        fs::write(tmp.path().join(".hidden.csv"), b"a,b").unwrap();
+        fs::create_dir_all(tmp.path().join(".venv/bin")).unwrap();
+        fs::create_dir_all(tmp.path().join("__pycache__")).unwrap();
+        fs::create_dir_all(tmp.path().join("node_modules")).unwrap();
+        fs::create_dir_all(tmp.path().join("subdir")).unwrap();
+        fs::write(tmp.path().join("visible.py"), b"x = 1").unwrap();
+
+        let files = WorkerSupervisor::list_workspace_files(tmp.path());
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0]["name"], "visible.py");
+        assert_eq!(files[0]["category"], "document");
+    }
+
+    #[test]
+    fn resolve_uv_returns_non_empty_binary_path() {
+        let uv = WorkerSupervisor::resolve_uv();
+        assert!(!uv.trim().is_empty());
+        assert!(uv.ends_with("uv"));
+    }
+
+    #[test]
+    fn worker_status_default_and_serialization() {
+        let default_status = WorkerStatus::default();
+        assert!(!default_status.running);
+        assert_eq!(default_status.pid, None);
+        assert_eq!(default_status.python_version, None);
+        assert_eq!(default_status.rss_mb, 0.0);
+        assert_eq!(default_status.cpu_pct, 0.0);
+        assert_eq!(default_status.socket_path, "");
+        assert_eq!(default_status.env_label, "");
+
+        let status = WorkerStatus {
+            running: true,
+            pid: Some(4242),
+            python_version: Some("3.12.7".to_string()),
+            rss_mb: 128.5,
+            cpu_pct: 3.2,
+            socket_path: "/tmp/pyworkbench-test.sock".to_string(),
+            env_label: "Base".to_string(),
+        };
+        let serialized = serde_json::to_value(&status).expect("serialize WorkerStatus");
+        assert_eq!(serialized["running"], true);
+        assert_eq!(serialized["pid"], 4242);
+        assert_eq!(serialized["python_version"], "3.12.7");
+        assert_eq!(serialized["rss_mb"], 128.5);
+        assert_eq!(serialized["cpu_pct"], 3.2);
+        assert_eq!(serialized["socket_path"], "/tmp/pyworkbench-test.sock");
+        assert_eq!(serialized["env_label"], "Base");
+
+        let deserialized: WorkerStatus =
+            serde_json::from_value(serialized).expect("deserialize WorkerStatus");
+        assert_eq!(deserialized, status);
     }
 }

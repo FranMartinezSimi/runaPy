@@ -157,3 +157,29 @@ export interface DocumentFilePayload {
   dependencies: string[];
   cells: DocumentCellPayload[];
 }
+
+export type RailTab =
+  | "outline"
+  | "files"
+  | "vars"
+  | "connections"
+  | "packages"
+  | "settings";
+
+export type RightMode = "document" | "inspector";
+export type InspectorTab = "table" | "schema" | "chart";
+export type ViewLayout = "code" | "both" | "result";
+export type PythonVersionOption = "3.11" | "3.12" | "3.13" | "3.14";
+
+export interface TablePageState {
+  offset: number;
+  limit: 10 | 20 | 30;
+  sortBy: string | null;
+  sortDir: "asc" | "desc";
+}
+
+export interface EnvPromptState {
+  dir: string;
+  mode: "create" | "bootstrap";
+}
+

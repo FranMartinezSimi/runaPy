@@ -1,0 +1,41 @@
+:root {
+  --bg-app: #0d0f14;
+  --bg-panel: #13161d;
+  --bg-surface: #191d26;
+  --bg-elevated: #202633;
+  --border-subtle: #252b37;
+  --border-active: #3b82f6;
+  --text-primary: #e8ecf4;
+  --text-secondary: #94a0b8;
+  --text-muted: #5c677d;
+  --accent-py: #3b82f6;
+  --accent-sql: #14b8a6;
+  --accent-md: #94a3b8;
+  --accent-ok: #22c55e;
+  --accent-stale: #f59e0b;
+  --accent-err: #f87171;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--sans);
+  overflow: hidden;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}

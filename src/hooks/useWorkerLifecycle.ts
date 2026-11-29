@@ -1,0 +1,201 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { loadSettings } from "../lib/settings";
+import type {
+  EnvPromptState,
+  PythonVersionOption,
+  WorkerStatus,
+} from "../types";
+
+interface UseWorkerLifecycleOptions {
+  isRunningAny: boolean;
+  workspaceDir: string;
+  showToast: (msg: string) => void;
+  refreshFiles: () => Promise<void>;
+  onResetSessionState: (clearInspectedOverride?: boolean) => void;
+  markExecutableCellsStale: () => void;
+}
+
+export function useWorkerLifecycle({
+  isRunningAny,
+  workspaceDir,
+  showToast,
+  refreshFiles,
+  onResetSessionState,
+  markExecutableCellsStale,
+}: UseWorkerLifecycleOptions) {
+  const [worker, setWorker] = useState<WorkerStatus>({
+    running: false,
+    pid: null,
+    python_version: null,
+    rss_mb: 0,
+    cpu_pct: 0,
+    socket_path: "",
+    env_label: "Base",
+  });
+  const [metricsHistory, setMetricsHistory] = useState<
+    { rss: number; cpu: number }[]
+  >([]);
+  const [peakRssMb, setPeakRssMb] = useState<number>(0);
+  const [runElapsedSec, setRunElapsedSec] = useState<number>(0);
+  const [switchingPy, setSwitchingPy] = useState<string | null>(null);
+  const [envBusy, setEnvBusy] = useState(false);
+  const [envPrompt, setEnvPrompt] = useState<EnvPromptState | null>(null);
+  const [envPyVersion, setEnvPyVersion] = useState<PythonVersionOption>(
+    () => loadSettings().defaultPythonVersion
+  );
+
+  useEffect(() => {
+    invoke<WorkerStatus>("start_worker")
+      .then((s) => setWorker(s))
+      .catch((err) => console.error("Worker init error:", err));
+  }, []);
+
+  useEffect(() => {
+    const pollMs = isRunningAny ? 1000 : 3500;
+    const timer = setInterval(() => {
+      invoke<WorkerStatus>("get_worker_status")
+        .then((s) => {
+          setWorker(s);
+          const cpu = s.cpu_pct ?? 0;
+          setPeakRssMb((prev) => Math.max(prev, s.rss_mb));
+          setMetricsHistory((prev) => [...prev.slice(-39), { rss: s.rss_mb, cpu }]);
+        })
+        .catch(() => {});
+    }, pollMs);
+    return () => clearInterval(timer);
+  }, [isRunningAny]);
+
+  useEffect(() => {
+    if (!isRunningAny) {
+      setRunElapsedSec(0);
+      return;
+    }
+    const t0 = Date.now();
+    const t = setInterval(() => {
+      setRunElapsedSec((Date.now() - t0) / 1000);
+    }, 200);
+    return () => clearInterval(t);
+  }, [isRunningAny]);
+
+  const handleInitProjectEnv = async (pyVer?: PythonVersionOption) => {
+    if (!workspaceDir) {
+      showToast("Abrí primero una carpeta de proyecto");
+      return;
+    }
+    const chosenVer = pyVer ?? envPyVersion;
+    setEnvBusy(true);
+    showToast(`Creando .venv (Python ${chosenVer}) con uv...`);
+    try {
+      const st = await invoke<WorkerStatus>("init_project_env", {
+        pythonVersion: chosenVer,
+      });
+      setWorker(st);
+      setEnvPrompt(null);
+      await refreshFiles();
+      showToast(
+        `Entorno Python ${chosenVer} listo en ${workspaceDir.split("/").pop()}/.venv`
+      );
+    } catch (err) {
+      showToast(`Error creando entorno: ${String(err)}`);
+    } finally {
+      setEnvBusy(false);
+    }
+  };
+
+  const handleBootstrapExistingVenv = async () => {
+    setEnvBusy(true);
+    showToast("Instalando librerías base del motor en tu .venv existente...");
+    try {
+      const st = await invoke<WorkerStatus>("bootstrap_existing_venv");
+      setWorker(st);
+      setEnvPrompt(null);
+      showToast("Tu entorno existente quedó listo y activo");
+    } catch (err) {
+      showToast(`Error preparando .venv existente: ${String(err)}`);
+    } finally {
+      setEnvBusy(false);
+    }
+  };
+
+  const handleUseBaseEnv = async () => {
+    setEnvBusy(true);
+    try {
+      const st = await invoke<WorkerStatus>("use_base_env");
+      setWorker(st);
+      setEnvPrompt(null);
+      showToast("Usando entorno por defecto (Base)");
+    } catch (err) {
+      showToast(`Error cambiando a entorno Base: ${String(err)}`);
+    } finally {
+      setEnvBusy(false);
+    }
+  };
+
+  const handleSwitchPythonVersion = async (pyVer: PythonVersionOption) => {
+    setSwitchingPy(pyVer);
+    showToast(`Cambiando entorno activo a Python ${pyVer} con uv...`);
+    try {
+      const st = await invoke<WorkerStatus>("switch_python_version", {
+        pythonVersion: pyVer,
+      });
+      setWorker(st);
+      onResetSessionState(false);
+      setPeakRssMb(0);
+      markExecutableCellsStale();
+      showToast(`Entorno actualizado a Python ${st.python_version ?? pyVer}`);
+    } catch (err) {
+      showToast(`Error cambiando a Python ${pyVer}: ${String(err)}`);
+    } finally {
+      setSwitchingPy(null);
+    }
+  };
+
+  const handleResetWorkerMemory = async () => {
+    await invoke("reset_worker_memory").catch(() => {});
+    onResetSessionState(false);
+    setPeakRssMb(0);
+    markExecutableCellsStale();
+    showToast("Memoria RAM del worker liberada");
+  };
+
+  const handleForceKillWorker = async () => {
+    const st = await invoke<WorkerStatus>("force_kill_worker");
+    setWorker(st);
+    onResetSessionState(false);
+    setPeakRssMb(0);
+    showToast("Worker reiniciado con SIGKILL");
+  };
+
+  const handleRestartWorker = () => {
+    invoke<WorkerStatus>("restart_worker")
+      .then((s) => {
+        setWorker(s);
+        onResetSessionState(true);
+        markExecutableCellsStale();
+      })
+      .catch(() => {});
+  };
+
+  return {
+    worker,
+    setWorker,
+    metricsHistory,
+    peakRssMb,
+    setPeakRssMb,
+    runElapsedSec,
+    switchingPy,
+    envBusy,
+    envPrompt,
+    setEnvPrompt,
+    envPyVersion,
+    setEnvPyVersion,
+    handleInitProjectEnv,
+    handleBootstrapExistingVenv,
+    handleUseBaseEnv,
+    handleSwitchPythonVersion,
+    handleResetWorkerMemory,
+    handleForceKillWorker,
+    handleRestartWorker,
+  };
+}
