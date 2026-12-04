@@ -83,15 +83,37 @@ class TestCompletion:
         engine.set_cwd({"path": str(tmp_path)})
         res = engine.complete({"code": 'pd.read_csv("sal', "line": 1, "col": 16})
         assert [i["label"] for i in res["items"]] == ["sales_2026.csv"]
-        assert res["items"][0]["detail"] == "csv"
-        assert res["items"][0]["boost"] == 2
+        assert res["items"][0]["detail"].startswith("csv")
+        assert res["items"][0]["boost"] == 3
 
         res_all = engine.complete({"code": 'open("', "line": 1, "col": 6})
         labels = [i["label"] for i in res_all["items"]]
         assert "sales_2026.csv" in labels
         assert "metrics.parquet" in labels
+        assert "../" in labels
         assert ".secret.csv" not in labels
         assert "photo.png" not in labels
+
+    def test_layer2_navigable_parent_and_subdir_paths(self, engine, tmp_path):
+        notebooks = tmp_path / "notebooks"
+        datasets = tmp_path / "datasets"
+        notebooks.mkdir()
+        datasets.mkdir()
+        (datasets / "creditcard.csv").write_text("id,amount\n1,50\n")
+        (datasets / "orders.parquet").write_bytes(b"1234")
+
+        engine.set_cwd({"path": str(notebooks)})
+
+        # Navigating "../" reveals sibling folder datasets/
+        r_up = engine.complete({"code": 'pd.read_csv("../', "line": 1, "col": 16})
+        up_labels = [i["label"] for i in r_up["items"]]
+        assert "datasets/" in up_labels
+        assert "../" in up_labels
+
+        # Navigating "../datasets/cre" narrows directly to creditcard.csv
+        r_file = engine.complete({"code": 'pd.read_csv("../datasets/cre', "line": 1, "col": 28})
+        assert [i["label"] for i in r_file["items"]] == ["creditcard.csv"]
+        assert "csv" in r_file["items"][0]["detail"]
 
     def test_layer3_jedi_enriched_with_namespace(self, engine):
         engine.run_python({"code": "my_table = pd.DataFrame({'a': [1, 2, 3], 'b': [4, 5, 6]})"})

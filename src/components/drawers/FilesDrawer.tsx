@@ -3,7 +3,9 @@ import {
   ChevronDown,
   ChevronRight,
   FileCode,
+  FilePlus2,
   FileText,
+  FolderOpen,
   Table2,
 } from "lucide-react";
 import { formatBytes } from "../../lib/cells";
@@ -15,6 +17,9 @@ interface FilesDrawerProps {
   files: WorkspaceFile[];
   docPath: string | null;
   onOpenFolder: () => void;
+  onOpenFileDialog: () => void;
+  onNewDocument: () => void;
+  onLoadDatasetDialog: () => void;
   onOpenDocumentFromPath: (path: string) => void;
   onAddCell: (
     cellType: CellType,
@@ -30,6 +35,9 @@ export function FilesDrawer({
   files,
   docPath,
   onOpenFolder,
+  onOpenFileDialog,
+  onNewDocument,
+  onLoadDatasetDialog,
   onOpenDocumentFromPath,
   onAddCell,
   onShowToast,
@@ -41,9 +49,32 @@ export function FilesDrawer({
   return (
     <div className="drawer-body">
       <div className="drawer-head-row">
-        <div className="drawer-title">ARCHIVOS POR TIPO</div>
-        <button className="mini-action-btn" onClick={onOpenFolder}>
+        <div className="drawer-title">ARCHIVOS</div>
+        <button className="mini-action-btn" onClick={onOpenFolder} title="Abrir carpeta de proyecto (Cmd+Shift+O)">
           Carpeta
+        </button>
+      </div>
+      <div className="files-quick-actions">
+        <button
+          className="mini-action-btn files-act-btn"
+          title="Crear nueva hoja en blanco (Cmd+N)"
+          onClick={onNewDocument}
+        >
+          <FilePlus2 size={11} /> Nuevo
+        </button>
+        <button
+          className="mini-action-btn files-act-btn"
+          title="Abrir archivo .py o .ipynb (Cmd+O)"
+          onClick={onOpenFileDialog}
+        >
+          <FolderOpen size={11} /> Abrir
+        </button>
+        <button
+          className="mini-action-btn files-act-btn"
+          title="Cargar dataset (.csv, .parquet, .xlsx, .json) en una celda"
+          onClick={onLoadDatasetDialog}
+        >
+          <Table2 size={11} /> + CSV
         </button>
       </div>
       {workspaceDir ? (

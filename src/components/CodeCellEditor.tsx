@@ -243,7 +243,8 @@ async function pythonCompletionSource(
 
   let from = context.pos;
   if (strMatch) {
-    from = strMatch.from + 1;
+    const lastSlash = strMatch.text.lastIndexOf("/");
+    from = lastSlash >= 1 ? strMatch.from + lastSlash + 1 : strMatch.from + 1;
   } else if (wordMatch) {
     from = wordMatch.from;
   }
@@ -251,17 +252,46 @@ async function pythonCompletionSource(
   return {
     from,
     options,
-    validFor: strMatch ? /^[^'"\n]*$/ : /^[A-Za-z0-9_]*$/,
+    validFor: strMatch ? /^[^'"/\n]*$/ : /^[A-Za-z0-9_]*$/,
   };
 }
 
 function makeDuckDbCompletionSource(
   filesRef: React.MutableRefObject<string[]>
 ) {
-  return (context: CompletionContext): CompletionResult | null => {
-    // 1. File completion inside single quotes: FROM 'archivo.csv'
+  return async (context: CompletionContext): Promise<CompletionResult | null> => {
+    // 1. Navigable file & folder completion inside single quotes: FROM '../datasets/archivo.csv'
     const quoteMatch = context.matchBefore(/'[^'\n]*$/);
     if (quoteMatch) {
+      const lastSlash = quoteMatch.text.lastIndexOf("/");
+      const from =
+        lastSlash >= 1 ? quoteMatch.from + lastSlash + 1 : quoteMatch.from + 1;
+
+      try {
+        const resp = await invoke<{
+          items?: { label: string; type: string; detail?: string; boost?: number }[];
+        }>("complete_python", {
+          code: quoteMatch.text,
+          line: 1,
+          col: quoteMatch.text.length,
+        });
+        const items = resp?.items ?? [];
+        if (items.length > 0) {
+          return {
+            from,
+            options: items.map((it) => ({
+              label: it.label,
+              type: it.type,
+              detail: it.detail,
+              boost: it.boost,
+            })),
+            validFor: /^[^'/\n]*$/,
+          };
+        }
+      } catch {
+        // Fallback to local flat workspace file list
+      }
+
       const typed = quoteMatch.text.slice(1).toLowerCase();
       const candidates = filesRef.current
         .filter((f) => DATA_FILE_EXT_RE.test(f) && f.toLowerCase().includes(typed))
@@ -275,7 +305,7 @@ function makeDuckDbCompletionSource(
       return {
         from: quoteMatch.from + 1,
         options: candidates,
-        validFor: /^[^'\n]*$/,
+        validFor: /^[^'/\n]*$/,
       };
     }
 

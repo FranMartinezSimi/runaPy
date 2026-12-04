@@ -183,3 +183,14 @@ export interface EnvPromptState {
   mode: "create" | "bootstrap";
 }
 
+export interface DocumentTab {
+  id: string;
+  docPath: string | null;
+  title: string;
+  cells: CellModel[];
+  dependencies: string[];
+  dirty: boolean;
+  activeId: string;
+  pinnedId: string | null;
+}
+

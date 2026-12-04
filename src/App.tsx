@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { CellsColumn } from "./components/CellsColumn";
 import { EnvSetupModal } from "./components/EnvSetupModal";
 import { IconRail } from "./components/IconRail";
 import { InspectorPane } from "./components/InspectorPane";
 import { LightboxModal } from "./components/LightboxModal";
 import { StatusBar } from "./components/StatusBar";
+import { TabBar } from "./components/TabBar";
 import { TerminalPanel } from "./components/TerminalPanel";
 import { TopBar } from "./components/TopBar";
 import { WelcomeScreen } from "./components/WelcomeScreen";
@@ -20,12 +23,15 @@ import { useDocumentIO } from "./hooks/useDocumentIO";
 import { useResizablePanes } from "./hooks/useResizablePanes";
 import { useWorkerLifecycle } from "./hooks/useWorkerLifecycle";
 import { computeCellHash, createEmptyCell, isCellStale } from "./lib/cells";
+import { buildFileInsertContent, toRelativePath } from "./lib/paths";
 import { loadSettings, saveSettings } from "./lib/settings";
+import { closeTabAndPickNext, updateTabSnapshot } from "./lib/tabs";
 import type {
   AppSettings,
   CellModel,
   CellType,
   DbConnection,
+  DocumentTab,
   ExecutionResult,
   InspectorTab,
   RailTab,
@@ -38,6 +44,8 @@ import type {
 
 export function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [tabs, setTabs] = useState<DocumentTab[]>([]);
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [cells, setCells] = useState<CellModel[]>([]);
   const [dependencies, setDependencies] = useState<string[]>([
     "duckdb",
@@ -165,6 +173,57 @@ export function App() {
     markExecutableCellsStale,
   });
 
+  const selectTab = (tabId: string) => {
+    const target = tabs.find((t) => t.id === tabId);
+    if (!target || target.id === activeTabId) return;
+    setActiveTabId(target.id);
+    setCells(target.cells);
+    setDependencies(target.dependencies);
+    setDocPath(target.docPath);
+    setDirty(target.dirty);
+    setActiveId(target.activeId);
+    setPinnedId(target.pinnedId);
+    setInspectedVarOverride(null);
+  };
+
+  const closeTab = (tabId: string) => {
+    const { nextTabs, nextActiveTab } = closeTabAndPickNext(tabs, activeTabId, tabId);
+    setTabs(nextTabs);
+    if (!nextActiveTab) {
+      setActiveTabId(null);
+      setCells([]);
+      setDocPath(null);
+      setDirty(false);
+      setActiveId("");
+      setPinnedId(null);
+      setInspectedVarOverride(null);
+    } else if (nextActiveTab.id !== activeTabId) {
+      setActiveTabId(nextActiveTab.id);
+      setCells(nextActiveTab.cells);
+      setDependencies(nextActiveTab.dependencies);
+      setDocPath(nextActiveTab.docPath);
+      setDirty(nextActiveTab.dirty);
+      setActiveId(nextActiveTab.activeId);
+      setPinnedId(nextActiveTab.pinnedId);
+      setInspectedVarOverride(null);
+    }
+  };
+
+  // Keep active tab snapshot synchronized with live editor state
+  useEffect(() => {
+    if (!activeTabId) return;
+    setTabs((prev) =>
+      updateTabSnapshot(prev, activeTabId, {
+        cells,
+        dependencies,
+        docPath,
+        dirty,
+        activeId,
+        pinnedId,
+      })
+    );
+  }, [activeTabId, cells, dependencies, docPath, dirty, activeId, pinnedId]);
+
   const {
     buildDocPayload,
     createBlankDocument,
@@ -180,6 +239,10 @@ export function App() {
     docPath,
     workspaceDir,
     settings,
+    tabs,
+    setTabs,
+    setActiveTabId,
+    selectTab,
     setCells,
     setDependencies,
     setDocPath,
@@ -227,6 +290,7 @@ export function App() {
     export_html: () => void;
     toggle_sidebar: () => void;
     toggle_terminal: () => void;
+    close_tab: () => void;
     view_code: () => void;
     view_both: () => void;
     view_result: () => void;
@@ -242,6 +306,9 @@ export function App() {
     export_html: () => handleExportHtml(),
     toggle_sidebar: () => setDrawerOpen((o) => !o),
     toggle_terminal: () => setTerminalOpen((o) => !o),
+    close_tab: () => {
+      if (activeTabId) closeTab(activeTabId);
+    },
     view_code: () => setViewLayout("code"),
     view_both: () => setViewLayout("both"),
     view_result: () => setViewLayout("result"),
@@ -285,6 +352,9 @@ export function App() {
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
         menuHandlersRef.current?.toggle_sidebar();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "w") {
+        e.preventDefault();
+        menuHandlersRef.current?.close_tab();
       } else if (e.ctrlKey && e.key === "`") {
         e.preventDefault();
         menuHandlersRef.current?.toggle_terminal();
@@ -293,6 +363,112 @@ export function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  // Native Finder/OS Drag & Drop -> insert relative path into active cell
+  const dropStateRef = useRef<{
+    activeId: string;
+    workspaceDir: string;
+    cells: CellModel[];
+  }>({ activeId: "", workspaceDir: "", cells: [] });
+  dropStateRef.current = { activeId, workspaceDir, cells };
+
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (event.payload.type !== "drop") return;
+        const paths = event.payload.paths;
+        if (!paths || paths.length === 0) return;
+        const { activeId: curActive, workspaceDir: curDir, cells: curCells } =
+          dropStateRef.current;
+        const target =
+          curCells.find((c) => c.id === curActive) ?? curCells[curCells.length - 1];
+        if (!target) return;
+
+        const rel = toRelativePath(curDir, paths[0]);
+        const nextContent = buildFileInsertContent(rel, target.cell_type, target.content);
+        updateCellContent(target.id, nextContent);
+        showToast(`Ruta insertada: ${rel}`);
+      })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
+  const handleLoadDatasetDialog = async () => {
+    try {
+      const picked = await openDialog({
+        multiple: false,
+        directory: false,
+        defaultPath: workspaceDir || undefined,
+        filters: [
+          {
+            name: "Datasets",
+            extensions: ["csv", "parquet", "xlsx", "xls", "json", "tsv"],
+          },
+        ],
+      });
+      if (!picked || typeof picked !== "string") return;
+      const rel = toRelativePath(workspaceDir, picked);
+      const snippet = buildFileInsertContent(rel, "py", "");
+
+      if (cells.length === 0) {
+        const firstCell: CellModel = {
+          id: "c1",
+          cell_type: "py",
+          content: snippet,
+          status: "stale",
+        };
+        const newTab: DocumentTab = {
+          id: `tab-${Date.now()}`,
+          docPath: null,
+          title: "sin_titulo.py",
+          cells: [firstCell],
+          dependencies: [...dependencies],
+          dirty: true,
+          activeId: firstCell.id,
+          pinnedId: null,
+        };
+        setTabs((prev) => [...prev, newTab]);
+        setActiveTabId(newTab.id);
+        setCells([firstCell]);
+        setActiveId(firstCell.id);
+        setDocPath(null);
+        setDirty(true);
+      } else {
+        addCell("py", undefined, snippet);
+      }
+      showToast(`Dataset cargado: ${rel}`);
+    } catch {
+      // ignore cancelled dialog
+    }
+  };
+
+  const handleInsertFilePath = async (cellId: string) => {
+    try {
+      const picked = await openDialog({
+        multiple: false,
+        directory: false,
+        defaultPath: workspaceDir || undefined,
+      });
+      if (!picked || typeof picked !== "string") return;
+      const target = cells.find((c) => c.id === cellId);
+      if (!target) return;
+      const rel = toRelativePath(workspaceDir, picked);
+      const nextContent = buildFileInsertContent(rel, target.cell_type, target.content);
+      updateCellContent(cellId, nextContent);
+      showToast(`Ruta insertada: ${rel}`);
+    } catch {
+      // ignore cancelled dialog
+    }
+  };
 
   const toggleRailTab = (tab: RailTab) => {
     if (railTab === tab && drawerOpen) {
@@ -687,6 +863,9 @@ export function App() {
                   files={files}
                   docPath={docPath}
                   onOpenFolder={handleOpenFolder}
+                  onOpenFileDialog={handleOpenFileDialog}
+                  onNewDocument={createBlankDocument}
+                  onLoadDatasetDialog={handleLoadDatasetDialog}
                   onOpenDocumentFromPath={openDocumentFromPath}
                   onAddCell={addCell}
                   onShowToast={showToast}
@@ -754,6 +933,13 @@ export function App() {
         )}
 
         <div className="main-stage">
+          <TabBar
+            tabs={tabs}
+            activeTabId={activeTabId}
+            onSelectTab={selectTab}
+            onCloseTab={closeTab}
+            onNewTab={createBlankDocument}
+          />
           {cells.length === 0 ? (
             <WelcomeScreen
               onOpenFolder={handleOpenFolder}
@@ -822,6 +1008,7 @@ export function App() {
                   onDeleteCell={deleteCell}
                   onAddCell={(cellType, insertAt) => addCell(cellType, insertAt)}
                   onQuickInstall={handleQuickInstall}
+                  onInsertFilePath={handleInsertFilePath}
                 />
               )}
 

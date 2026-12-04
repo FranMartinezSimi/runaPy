@@ -29,6 +29,87 @@ DATA_FILE_EXTS = {
 }
 
 
+IGNORED_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache"}
+
+
+def _format_size(nbytes: int) -> str:
+    if nbytes < 1024:
+        return f"{nbytes} B"
+    if nbytes < 1024 * 1024:
+        return f"{nbytes / 1024:.1f} KB"
+    return f"{nbytes / (1024 * 1024):.1f} MB"
+
+
+def _complete_file_paths(typed_path: str) -> list[dict[str, Any]]:
+    """Navigate relative (../, ./, sub/) or absolute paths from current working directory."""
+    cwd = os.getcwd()
+    if "/" in typed_path:
+        dir_part, name_prefix = typed_path.rsplit("/", 1)
+        if typed_path.startswith("/"):
+            search_dir = dir_part or "/"
+        else:
+            search_dir = os.path.normpath(os.path.join(cwd, dir_part or "."))
+    else:
+        name_prefix = typed_path
+        search_dir = cwd
+
+    if not os.path.isdir(search_dir):
+        return []
+
+    prefix_low = name_prefix.lower()
+    dirs: list[dict[str, Any]] = []
+    files: list[dict[str, Any]] = []
+
+    try:
+        names = sorted(os.listdir(search_dir), key=lambda s: s.lower())
+    except OSError:
+        return []
+
+    for name in names:
+        if name.startswith(".") or name in IGNORED_DIRS:
+            continue
+        full = os.path.join(search_dir, name)
+        if os.path.isdir(full):
+            if not prefix_low or prefix_low in name.lower():
+                dirs.append(
+                    {
+                        "label": f"{name}/",
+                        "type": "namespace",
+                        "detail": "carpeta",
+                        "boost": 2,
+                    }
+                )
+        else:
+            ext = os.path.splitext(name)[1].lower()
+            if ext in DATA_FILE_EXTS and (not prefix_low or prefix_low in name.lower()):
+                try:
+                    size_str = _format_size(os.path.getsize(full))
+                    detail = f"{ext.lstrip('.')} · {size_str}"
+                except OSError:
+                    detail = ext.lstrip(".") or "archivo"
+                files.append(
+                    {
+                        "label": name,
+                        "type": "text",
+                        "detail": detail,
+                        "boost": 3,
+                    }
+                )
+
+    result = files + dirs
+    # Offer "../" parent navigation when starting a path or typing dots
+    if (not prefix_low or "..".startswith(prefix_low)) and search_dir != "/":
+        result.append(
+            {
+                "label": "../",
+                "type": "namespace",
+                "detail": "subir nivel",
+                "boost": 1,
+            }
+        )
+    return result[:50]
+
+
 def _describe_runtime_val(val: Any) -> str:
     if is_dataframe(val):
         try:
@@ -74,28 +155,14 @@ def complete_code(params: dict[str, Any], namespace: dict[str, Any]) -> dict[str
                     )
             return {"items": items[:60]}
 
-    # 2. Local file path completion inside quotes (e.g. pd.read_csv("..."))
+    # 2. Navigable local file & folder path completion inside quotes (e.g. pd.read_csv("../datasets/..."))
     str_match = re.search(r"['\"]([^'\"\n]*)$", prefix_line)
     if str_match:
         typed_path = str_match.group(1)
         try:
-            cwd = os.getcwd()
-            entries = []
-            for name in sorted(os.listdir(cwd)):
-                if name.startswith("."):
-                    continue
-                ext = os.path.splitext(name)[1].lower()
-                if ext in DATA_FILE_EXTS and typed_path.lower() in name.lower():
-                    entries.append(
-                        {
-                            "label": name,
-                            "type": "text",
-                            "detail": ext.lstrip(".") or "archivo",
-                            "boost": 2,
-                        }
-                    )
+            entries = _complete_file_paths(typed_path)
             if entries:
-                return {"items": entries[:40]}
+                return {"items": entries}
         except Exception:
             pass
         return {"items": []}

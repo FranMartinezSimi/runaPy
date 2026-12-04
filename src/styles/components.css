@@ -895,7 +895,7 @@ tbody tr:nth-child(even) {
   padding: 12px 14px;
   border-radius: 8px;
   border-left: 2px solid transparent;
-  background: rgba(19, 22, 29, 0.55);
+  background: var(--bg-panel);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -904,7 +904,7 @@ tbody tr:nth-child(even) {
 
 .preview-block.focused {
   border-left-color: var(--border-active);
-  background: rgba(18, 23, 34, 0.9);
+  background: var(--bg-surface);
 }
 
 .preview-md {
@@ -1970,4 +1970,190 @@ tbody tr:nth-child(even) {
 
 .terminal-body .xterm {
   height: 100%;
+}
+
+/* Multi-Tab Bar (VS Code / Zed compact style) */
+.tabbar {
+  height: 30px;
+  min-height: 30px;
+  background: var(--bg-app);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.tabbar-scroll {
+  display: flex;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabbar-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.tab-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 10px;
+  max-width: 210px;
+  border-right: 1px solid var(--border-subtle);
+  border-top: 2px solid transparent;
+  background: var(--bg-app);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.tab-item:hover {
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+
+.tab-item.active {
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  border-top-color: var(--border-active);
+}
+
+.tab-icon {
+  flex-shrink: 0;
+  color: var(--accent-py);
+  opacity: 0.85;
+}
+
+.tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+.tab-close:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.tab-add {
+  width: 30px;
+  border: none;
+  border-left: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tab-add:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+/* PyPI Package Autocomplete Suggestions */
+.pkg-suggest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pkg-suggest-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.pkg-suggest-row:hover:not(:disabled) {
+  border-color: var(--border-active);
+  background: var(--bg-elevated);
+}
+
+.pkg-suggest-row.is-installed {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.pkg-suggest-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pkg-suggest-name {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pkg-suggest-desc {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pkg-suggest-action {
+  flex-shrink: 0;
+  color: var(--accent-py);
+  display: inline-flex;
+  align-items: center;
+}
+
+.pkg-suggest-row.is-installed .pkg-suggest-action {
+  color: var(--accent-ok);
+}
+
+.files-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.files-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 6px;
+  font-size: 10.5px;
 }

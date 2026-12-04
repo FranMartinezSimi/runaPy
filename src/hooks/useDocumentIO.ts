@@ -2,11 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { createBlankDocumentCells } from "../lib/cells";
 import { buildHtmlReport } from "../lib/exportHtml";
+import { createDocumentTab, findTabByPath } from "../lib/tabs";
 import type {
   AppSettings,
   CellModel,
   DbConnection,
   DocumentFilePayload,
+  DocumentTab,
   EnvPromptState,
   ExecutionResult,
   PythonVersionOption,
@@ -22,6 +24,10 @@ interface UseDocumentIOOptions {
   docPath: string | null;
   workspaceDir: string;
   settings: AppSettings;
+  tabs: DocumentTab[];
+  setTabs: React.Dispatch<React.SetStateAction<DocumentTab[]>>;
+  setActiveTabId: React.Dispatch<React.SetStateAction<string | null>>;
+  selectTab: (tabId: string) => void;
   setCells: React.Dispatch<React.SetStateAction<CellModel[]>>;
   setDependencies: React.Dispatch<React.SetStateAction<string[]>>;
   setDocPath: React.Dispatch<React.SetStateAction<string | null>>;
@@ -51,6 +57,10 @@ export function useDocumentIO({
   docPath,
   workspaceDir,
   settings,
+  tabs,
+  setTabs,
+  setActiveTabId,
+  selectTab,
   setCells,
   setDependencies,
   setDocPath,
@@ -82,11 +92,17 @@ export function useDocumentIO({
   });
 
   const createBlankDocument = async () => {
-    await invoke("reset_worker_memory").catch(() => {});
-    setVars([]);
-    setConnections([]);
-    setPeakRssMb(0);
     const blank = createBlankDocumentCells();
+    const newTab = createDocumentTab({
+      docPath: null,
+      cells: blank,
+      dependencies: [...dependencies],
+      dirty: true,
+      activeId: "c2",
+      pinnedId: null,
+    });
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newTab.id);
     setCells(blank);
     setActiveId("c2");
     setDocPath(null);
@@ -109,19 +125,12 @@ export function useDocumentIO({
         setInspectedVarOverride(null);
         setPinnedId(null);
         setPeakRssMb(0);
-        if (docPath && !docPath.startsWith(selected)) {
-          setCells([]);
-          setDocPath(null);
-          setDirty(false);
-        } else {
-          setCells((prev) =>
-            prev.map((c) =>
-              c.cell_type === "md"
-                ? c
-                : { ...c, status: "stale", result: undefined, lastRunHash: undefined }
-            )
-          );
-        }
+        // Switching project folder clears tabs from other folders for clean RAM isolation
+        setTabs([]);
+        setActiveTabId(null);
+        setCells([]);
+        setDocPath(null);
+        setDirty(false);
         setRailTab("files");
         setDrawerOpen(true);
         const st = await invoke<WorkerStatus>("get_worker_status");
@@ -149,10 +158,23 @@ export function useDocumentIO({
 
   const openDocumentFromPath = async (path: string) => {
     try {
-      await invoke("reset_worker_memory").catch(() => {});
-      setVars([]);
-      setConnections([]);
-      setPeakRssMb(0);
+      // If already open in a tab, switch to it immediately without reloading
+      const existing = findTabByPath(tabs, path);
+      if (existing) {
+        selectTab(existing.id);
+        showToast(`Pestaña activa: ${existing.title}`);
+        return;
+      }
+
+      const parent = path.substring(0, path.lastIndexOf("/"));
+      const switchingFolder = Boolean(parent && workspaceDir && parent !== workspaceDir);
+
+      if (switchingFolder) {
+        await invoke("reset_worker_memory").catch(() => {});
+        setVars([]);
+        setConnections([]);
+        setPeakRssMb(0);
+      }
 
       const doc = await invoke<DocumentFilePayload>("load_document", { path });
       const loadedCells: CellModel[] =
@@ -166,14 +188,36 @@ export function useDocumentIO({
               editingMd: false,
             }))
           : [{ id: "c1", cell_type: "py", content: "", status: "stale" }];
+
+      const isIpynb = path.toLowerCase().endsWith(".ipynb");
+      const finalPath = isIpynb ? path.replace(/\.ipynb$/i, ".py") : path;
+      const finalDeps = doc.dependencies.length > 0 ? doc.dependencies : [...dependencies];
+      const finalDirty = isIpynb;
+
+      const newTab = createDocumentTab({
+        docPath: finalPath,
+        cells: loadedCells,
+        dependencies: finalDeps,
+        dirty: finalDirty,
+        activeId: loadedCells[0].id,
+        pinnedId: null,
+      });
+
+      if (switchingFolder) {
+        setTabs([newTab]);
+      } else {
+        setTabs((prev) => [...prev, newTab]);
+      }
+      setActiveTabId(newTab.id);
       setCells(loadedCells);
-      if (doc.dependencies.length > 0) setDependencies(doc.dependencies);
+      setDependencies(finalDeps);
       setActiveId(loadedCells[0].id);
       setPinnedId(null);
       setInspectedVarOverride(null);
+      setDocPath(finalPath);
+      setDirty(finalDirty);
 
-      const parent = path.substring(0, path.lastIndexOf("/"));
-      if (parent) {
+      if (parent && parent !== workspaceDir) {
         const list = await invoke<WorkspaceFile[]>("set_workspace_dir", {
           dir: parent,
         });
@@ -181,14 +225,10 @@ export function useDocumentIO({
         setFiles(list);
       }
 
-      if (path.toLowerCase().endsWith(".ipynb")) {
-        setDocPath(path.replace(/\.ipynb$/i, ".py"));
-        setDirty(true);
+      if (isIpynb) {
         showToast("Notebook .ipynb importado — guardalo como .py con Cmd+S");
       } else {
-        setDocPath(path);
-        setDirty(false);
-        showToast(`Abierto: ${path.split("/").pop()}`);
+        showToast(`Abierto en pestaña: ${path.split("/").pop()}`);
       }
     } catch (err) {
       showToast(`Error abriendo archivo: ${String(err)}`);

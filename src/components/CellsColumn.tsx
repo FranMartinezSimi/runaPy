@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Copy, Play, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Paperclip, Play, Plus, Trash2 } from "lucide-react";
 import { CodeCellEditor } from "./CodeCellEditor";
 import { MarkdownView } from "./MarkdownView";
 import { extractMissingPackage } from "../lib/pypi";
@@ -27,6 +27,7 @@ interface CellsColumnProps {
   onDeleteCell: (cellId: string) => void;
   onAddCell: (cellType: CellType, insertAt?: number) => void;
   onQuickInstall: (cellId: string, pkgName: string) => void;
+  onInsertFilePath: (cellId: string) => void;
 }
 
 export function CellsColumn({
@@ -52,6 +53,7 @@ export function CellsColumn({
   onDeleteCell,
   onAddCell,
   onQuickInstall,
+  onInsertFilePath,
 }: CellsColumnProps) {
   return (
     <main
@@ -161,6 +163,18 @@ export function CellsColumn({
                     )}
 
                     <div className="cell-crud">
+                      {cell.cell_type !== "md" && (
+                        <button
+                          className="cell-mini-btn"
+                          title="Insertar ruta relativa de archivo..."
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onInsertFilePath(cell.id);
+                          }}
+                        >
+                          <Paperclip size={11} />
+                        </button>
+                      )}
                       <button
                         className="cell-mini-btn"
                         title="Subir celda"
