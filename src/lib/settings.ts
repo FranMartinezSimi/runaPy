@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   editorFontSize: 12.5,
   showLineNumbers: true,
   wordWrap: true,
+  lintStrict: false,
   defaultPythonVersion: "3.12",
   sqlOutputFormat: "pandas",
   sampleLimit: 5000,

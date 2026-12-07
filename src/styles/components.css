@@ -2157,3 +2157,83 @@ tbody tr:nth-child(even) {
   padding: 4px 6px;
   font-size: 10.5px;
 }
+
+/* Live Ruff Diagnostics & VS Code-style Hover Docs */
+.cm-tooltip.cm-tooltip-hover {
+  max-width: 460px;
+}
+
+.cm-runa-hover {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-primary);
+  font-family: var(--sans);
+  font-size: 11.5px;
+}
+
+.cm-runa-hover-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cm-runa-hover-kind {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(59, 130, 246, 0.18);
+  color: var(--accent-py);
+  flex-shrink: 0;
+}
+
+.cm-runa-hover-sig {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+}
+
+.cm-runa-hover-doc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 6px;
+  white-space: pre-wrap;
+  max-height: 200px;
+  overflow-y: auto;
+  margin: 0;
+}
+
+.cm-tooltip-lint {
+  background: var(--bg-elevated) !important;
+  color: var(--text-primary) !important;
+  font-family: var(--mono) !important;
+  font-size: 11px !important;
+}
+
+.cm-diagnostic {
+  padding: 5px 8px !important;
+  border-left-width: 3px !important;
+}
+
+.cm-diagnostic-error {
+  border-left-color: var(--accent-err) !important;
+}
+
+.cm-diagnostic-warning {
+  border-left-color: var(--accent-stale) !important;
+}
+
+.cm-lint-marker-error,
+.cm-lint-marker-warning {
+  width: 10px !important;
+  height: 10px !important;
+}

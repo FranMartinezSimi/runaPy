@@ -281,6 +281,7 @@ export function CellsColumn({
                   workspaceFiles={workspaceFileNames}
                   showLineNumbers={settings.showLineNumbers}
                   wordWrap={settings.wordWrap}
+                  lintStrict={settings.lintStrict}
                   onChange={(next) => onUpdateCellContent(cell.id, next)}
                   onRun={() => onRunCell(cell.id)}
                   onRunAndAdvance={() => onRunCell(cell.id, true)}

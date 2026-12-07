@@ -6,9 +6,12 @@ import {
   EditorView,
   highlightActiveLine,
   highlightActiveLineGutter,
+  hoverTooltip,
   keymap,
   lineNumbers,
+  type Tooltip,
 } from "@codemirror/view";
+import { linter, lintGutter, type Diagnostic } from "@codemirror/lint";
 import {
   acceptCompletion,
   autocompletion,
@@ -321,6 +324,130 @@ function makeDuckDbCompletionSource(
   };
 }
 
+function makePythonLinter(strictRef: React.MutableRefObject<boolean>) {
+  return linter(
+    async (view): Promise<Diagnostic[]> => {
+      const code = view.state.doc.toString();
+      if (!code.trim()) return [];
+      try {
+        const resp = await invoke<{
+          diagnostics?: {
+            line: number;
+            col: number;
+            end_line: number;
+            end_col: number;
+            severity: "error" | "warning";
+            code: string;
+            message: string;
+          }[];
+        }>("lint_python", { code, strict: strictRef.current });
+
+        const doc = view.state.doc;
+        const out: Diagnostic[] = [];
+        for (const d of resp?.diagnostics ?? []) {
+          const startLineNum = Math.max(1, Math.min(doc.lines, d.line || 1));
+          const endLineNum = Math.max(
+            startLineNum,
+            Math.min(doc.lines, d.end_line || startLineNum)
+          );
+          const sLine = doc.line(startLineNum);
+          const eLine = doc.line(endLineNum);
+
+          const from = Math.min(
+            sLine.to,
+            sLine.from + Math.max(0, (d.col || 1) - 1)
+          );
+          let to = Math.min(
+            eLine.to,
+            eLine.from + Math.max(0, (d.end_col || 1) - 1)
+          );
+          if (to <= from) {
+            to = Math.min(doc.length, from + 1);
+          }
+
+          out.push({
+            from,
+            to,
+            severity: d.severity === "warning" ? "warning" : "error",
+            source: d.code || "ruff",
+            message: d.code ? `[${d.code}] ${d.message}` : d.message,
+          });
+        }
+        return out;
+      } catch {
+        return [];
+      }
+    },
+    { delay: 350 }
+  );
+}
+
+const pythonHoverTooltip = hoverTooltip(
+  async (view, pos): Promise<Tooltip | null> => {
+    const lineObj = view.state.doc.lineAt(pos);
+    const col = pos - lineObj.from;
+    const text = lineObj.text;
+
+    // Only trigger when hovering over an identifier character
+    if (col >= text.length || !/[A-Za-z0-9_]/.test(text[col])) {
+      return null;
+    }
+
+    let start = col;
+    while (start > 0 && /[A-Za-z0-9_]/.test(text[start - 1])) start--;
+    let end = col;
+    while (end < text.length && /[A-Za-z0-9_]/.test(text[end])) end++;
+
+    const code = view.state.doc.toString();
+    try {
+      const resp = await invoke<{
+        found?: boolean;
+        title?: string;
+        kind?: string;
+        signature?: string;
+        doc?: string;
+      }>("hover_python", { code, line: lineObj.number, col });
+
+      if (!resp?.found) return null;
+
+      return {
+        pos: lineObj.from + start,
+        end: lineObj.from + end,
+        above: true,
+        create() {
+          const dom = document.createElement("div");
+          dom.className = "cm-runa-hover";
+
+          const head = document.createElement("div");
+          head.className = "cm-runa-hover-head";
+
+          const badge = document.createElement("span");
+          badge.className = "cm-runa-hover-kind";
+          badge.textContent = resp.kind || "symbol";
+          head.appendChild(badge);
+
+          const sig = document.createElement("pre");
+          sig.className = "cm-runa-hover-sig";
+          sig.textContent = resp.signature || resp.title || "";
+          head.appendChild(sig);
+          dom.appendChild(head);
+
+          if (resp.doc) {
+            const docEl = document.createElement("pre");
+            docEl.className = "cm-runa-hover-doc";
+            docEl.textContent = resp.doc;
+            dom.appendChild(docEl);
+          }
+          return { dom };
+        },
+      };
+    } catch {
+      return null;
+    }
+  },
+  { hoverTime: 350 }
+);
+
 interface Props {
   value: string;
   cellType: CellType;
@@ -328,6 +455,7 @@ interface Props {
   workspaceFiles?: string[];
   showLineNumbers?: boolean;
   wordWrap?: boolean;
+  lintStrict?: boolean;
   onChange: (next: string) => void;
   onRun: () => void;
   onRunAndAdvance?: () => void;
@@ -341,6 +469,7 @@ export function CodeCellEditor({
   workspaceFiles = [],
   showLineNumbers = true,
   wordWrap = true,
+  lintStrict = false,
   onChange,
   onRun,
   onRunAndAdvance,
@@ -350,13 +479,16 @@ export function CodeCellEditor({
   const viewRef = useRef<EditorView | null>(null);
   const langCompartmentRef = useRef<Compartment>(new Compartment());
   const uiCompartmentRef = useRef<Compartment>(new Compartment());
+  const lintCompartmentRef = useRef<Compartment>(new Compartment());
   const filesRef = useRef<string[]>(workspaceFiles);
+  const lintStrictRef = useRef<boolean>(lintStrict);
   const onRunRef = useRef(onRun);
   const onRunAdvanceRef = useRef(onRunAndAdvance);
   const onChangeRef = useRef(onChange);
   const onFocusRef = useRef(onFocus);
 
   filesRef.current = workspaceFiles;
+  lintStrictRef.current = lintStrict;
   onRunRef.current = onRun;
   onRunAdvanceRef.current = onRunAndAdvance;
   onChangeRef.current = onChange;
@@ -366,6 +498,7 @@ export function CodeCellEditor({
     if (!hostRef.current) return;
     const langComp = langCompartmentRef.current;
     const uiComp = uiCompartmentRef.current;
+    const lintComp = lintCompartmentRef.current;
     const langExt =
       cellType === "sql"
         ? sql({ schema: sqlSchema ?? {} })
@@ -394,6 +527,11 @@ export function CodeCellEditor({
             ]
           : [];
 
+    const lintExts =
+      cellType === "py"
+        ? [makePythonLinter(lintStrictRef), lintGutter(), pythonHoverTooltip]
+        : [];
+
     const uiExts = [
       cellType !== "md" && showLineNumbers
         ? [lineNumbers(), highlightActiveLineGutter()]
@@ -406,6 +544,7 @@ export function CodeCellEditor({
       extensions: [
         langComp.of(langExt),
         uiComp.of(uiExts),
+        lintComp.of(lintExts),
         EditorState.allowMultipleSelections.of(true),
         drawSelection(),
         highlightActiveLine(),
@@ -435,6 +574,23 @@ export function CodeCellEditor({
               } else {
                 onRunRef.current();
               }
+              return true;
+            },
+          },
+          {
+            key: "Shift-Alt-f",
+            run: (view) => {
+              if (cellType !== "py") return false;
+              const src = view.state.doc.toString();
+              invoke<{ ok?: boolean; code?: string }>("format_python", { code: src })
+                .then((res) => {
+                  if (res?.ok && typeof res.code === "string" && res.code !== src) {
+                    view.dispatch({
+                      changes: { from: 0, to: view.state.doc.length, insert: res.code },
+                    });
+                  }
+                })
+                .catch(() => {});
               return true;
             },
           },
@@ -484,6 +640,19 @@ export function CodeCellEditor({
       ]),
     });
   }, [cellType, showLineNumbers, wordWrap]);
+
+  // Re-run linter immediately when strict mode toggles in Settings
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || cellType !== "py") return;
+    view.dispatch({
+      effects: lintCompartmentRef.current.reconfigure([
+        makePythonLinter(lintStrictRef),
+        lintGutter(),
+        pythonHoverTooltip,
+      ]),
+    });
+  }, [cellType, lintStrict]);
 
   // Dynamically update live SQL schema without recreating the editor
   useEffect(() => {

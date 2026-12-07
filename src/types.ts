@@ -124,6 +124,7 @@ export interface AppSettings {
   editorFontSize: number;
   showLineNumbers: boolean;
   wordWrap: boolean;
+  lintStrict: boolean;
   defaultPythonVersion: "3.11" | "3.12" | "3.13" | "3.14";
   sqlOutputFormat: "pandas" | "polars";
   sampleLimit: number;

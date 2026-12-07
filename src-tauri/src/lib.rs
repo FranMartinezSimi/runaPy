@@ -110,6 +110,39 @@ async fn complete_python(
 }
 
 #[tauri::command]
+async fn lint_python(
+    state: State<'_, AppState>,
+    code: String,
+    strict: bool,
+) -> Result<Value, String> {
+    state
+        .worker
+        .rpc("lint", json!({ "code": code, "strict": strict }))
+        .await
+}
+
+#[tauri::command]
+async fn hover_python(
+    state: State<'_, AppState>,
+    code: String,
+    line: u32,
+    col: u32,
+) -> Result<Value, String> {
+    state
+        .worker
+        .rpc("hover", json!({ "code": code, "line": line, "col": col }))
+        .await
+}
+
+#[tauri::command]
+async fn format_python(state: State<'_, AppState>, code: String) -> Result<Value, String> {
+    state
+        .worker
+        .rpc("format_python", json!({ "code": code }))
+        .await
+}
+
+#[tauri::command]
 async fn cancel_execution(state: State<'_, AppState>) -> Result<(), String> {
     state.worker.cancel().await
 }
@@ -355,6 +388,9 @@ pub fn run() {
             fetch_rows,
             list_vars,
             complete_python,
+            lint_python,
+            hover_python,
+            format_python,
             cancel_execution,
             force_kill_worker,
             reset_worker_memory,

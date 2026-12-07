@@ -120,6 +120,20 @@ export function SettingsDrawer({
         <span>Ajuste automático de línea</span>
       </label>
 
+      <label
+        className="check-row"
+        title="Activa reglas estrictas de Ruff (W, Bugbear, Simplify, Upgrade y variables no definidas en la celda)"
+      >
+        <input
+          type="checkbox"
+          checked={settings.lintStrict}
+          onChange={(e) =>
+            onUpdateSettings((s) => ({ ...s, lintStrict: e.target.checked }))
+          }
+        />
+        <span>Sintaxis estricta (Ruff estricto)</span>
+      </label>
+
       <div className="section-head">EJECUCIÓN Y DATOS</div>
       <div className="setting-group">
         <label>Python base para proyectos nuevos</label>

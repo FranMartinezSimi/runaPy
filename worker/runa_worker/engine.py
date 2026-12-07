@@ -15,6 +15,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 from .completion import complete_code
+from .hover import hover_code
+from .lint import format_code, lint_code
 from .magics import preprocess_jupyter_magics, resolve_uv, run_shell_magic
 from .serializer import (
     build_table_fields,
@@ -253,6 +255,21 @@ class WorkerEngine:
     def complete(self, params: dict[str, Any]) -> dict[str, Any]:
         return complete_code(params, self.namespace)
 
+    def lint(self, params: dict[str, Any]) -> dict[str, Any]:
+        code = params.get("code", "")
+        strict = bool(params.get("strict", False))
+        return lint_code(code, self.namespace, strict=strict)
+
+    def hover(self, params: dict[str, Any]) -> dict[str, Any]:
+        code = params.get("code", "")
+        line = int(params.get("line", 1))
+        col = int(params.get("col", 0))
+        return hover_code(code, line, col, self.namespace)
+
+    def format_python(self, params: dict[str, Any]) -> dict[str, Any]:
+        code = params.get("code", "")
+        return format_code(code)
+
     def reset(self) -> dict[str, Any]:
         self.namespace.clear()
         self.namespace = {"pd": pd, "duckdb": duckdb, "plt": plt}
@@ -284,6 +301,12 @@ class WorkerEngine:
                 res = self.list_vars()
             elif method == "complete":
                 res = self.complete(params)
+            elif method == "lint":
+                res = self.lint(params)
+            elif method == "hover":
+                res = self.hover(params)
+            elif method == "format_python":
+                res = self.format_python(params)
             elif method == "set_cwd":
                 res = self.set_cwd(params)
             elif method == "attach_db":
