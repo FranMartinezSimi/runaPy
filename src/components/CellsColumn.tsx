@@ -1,7 +1,20 @@
-import { ArrowDown, ArrowUp, Copy, Paperclip, Play, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  Paperclip,
+  Play,
+  Plus,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { CodeCellEditor } from "./CodeCellEditor";
 import { MarkdownView } from "./MarkdownView";
+import { buildPriorCellsContext } from "../lib/ghostText";
+import { useI18n } from "../lib/i18nContext";
 import { extractMissingPackage } from "../lib/pypi";
+import { collectPriorNotebookSymbols } from "../lib/pythonSymbols";
 import type { AppSettings, CellModel, CellType, ViewLayout } from "../types";
 
 interface CellsColumnProps {
@@ -12,6 +25,7 @@ interface CellsColumnProps {
   sqlSchema: Record<string, string[]>;
   workspaceFileNames: string[];
   settings: AppSettings;
+  aiEnabled: boolean;
   pkgBusy: string | null;
   onSelectCell: (cellId: string) => void;
   onFocusCell: (cellId: string) => void;
@@ -38,6 +52,7 @@ export function CellsColumn({
   sqlSchema,
   workspaceFileNames,
   settings,
+  aiEnabled,
   pkgBusy,
   onSelectCell,
   onFocusCell,
@@ -55,6 +70,19 @@ export function CellsColumn({
   onQuickInstall,
   onInsertFilePath,
 }: CellsColumnProps) {
+  const { t } = useI18n();
+  const [aiPromptSignals, setAiPromptSignals] = useState<Record<string, number>>(
+    {}
+  );
+
+  const triggerCellAiPrompt = (cellId: string) => {
+    onFocusCell(cellId);
+    setAiPromptSignals((prev) => ({
+      ...prev,
+      [cellId]: (prev[cellId] ?? 0) + 1,
+    }));
+  };
+
   return (
     <main
       className="cells-col"
@@ -65,9 +93,9 @@ export function CellsColumn({
       }
     >
       <div className="col-header">
-        <span>CELDAS DEL DOCUMENTO</span>
+        <span>{t("cells.header")}</span>
         <span className="col-hint">
-          {cells.length} celdas · Shift+Enter corre y avanza
+          {t("cells.hint", { count: cells.length })}
         </span>
       </div>
 
@@ -94,14 +122,12 @@ export function CellsColumn({
                         className="md-compact"
                       />
                     ) : (
-                      <span className="empty-hint">
-                        (Markdown vacío — clic para editar)
-                      </span>
+                      <span className="empty-hint">{t("cells.emptyMd")}</span>
                     )}
                   </div>
                   <button
                     className="cell-mini-btn danger"
-                    title="Eliminar celda"
+                    title={t("cells.deleteCell")}
                     onClick={(e) => {
                       e.stopPropagation();
                       onDeleteCell(cell.id);
@@ -129,7 +155,7 @@ export function CellsColumn({
                     </span>
                     <button
                       className={`type-badge type-${cell.cell_type}`}
-                      title="Clic para cambiar tipo (PY / SQL / MD)"
+                      title={t("cells.cycleType")}
                       onClick={(e) => {
                         e.stopPropagation();
                         onCycleCellType(cell.id);
@@ -142,13 +168,13 @@ export function CellsColumn({
                         className="out-var-input"
                         value={cell.out_var ?? ""}
                         onChange={(e) => onUpdateOutVar(cell.id, e.target.value)}
-                        placeholder="→ variable"
+                        placeholder={t("cells.outVarPlaceholder")}
                       />
                     )}
                   </div>
                   <div className="cell-head-right">
                     {cell.status === "running" && (
-                      <span className="status-running">Corriendo...</span>
+                      <span className="status-running">{t("cells.running")}</span>
                     )}
                     {cell.status === "fresh" && cell.result && (
                       <span className="status-ok">
@@ -156,17 +182,29 @@ export function CellsColumn({
                       </span>
                     )}
                     {cell.status === "stale" && (
-                      <span className="status-stale">⚠ Stale</span>
+                      <span className="status-stale">⚠ {t("cells.stale")}</span>
                     )}
                     {cell.status === "error" && (
-                      <span className="status-err">✕ Error</span>
+                      <span className="status-err">✕ {t("cells.error")}</span>
                     )}
 
                     <div className="cell-crud">
+                      {aiEnabled && cell.cell_type !== "md" && (
+                        <button
+                          className="cell-mini-btn ai-spark-btn"
+                          title={t("cells.aiSparkTitle")}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            triggerCellAiPrompt(cell.id);
+                          }}
+                        >
+                          <Sparkles size={11} />
+                        </button>
+                      )}
                       {cell.cell_type !== "md" && (
                         <button
                           className="cell-mini-btn"
-                          title="Insertar ruta relativa de archivo..."
+                          title={t("cells.insertPathTitle")}
                           onClick={(e) => {
                             e.stopPropagation();
                             onInsertFilePath(cell.id);
@@ -177,7 +215,7 @@ export function CellsColumn({
                       )}
                       <button
                         className="cell-mini-btn"
-                        title="Subir celda"
+                        title={t("cells.moveUp")}
                         disabled={i === 0}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -188,7 +226,7 @@ export function CellsColumn({
                       </button>
                       <button
                         className="cell-mini-btn"
-                        title="Bajar celda"
+                        title={t("cells.moveDown")}
                         disabled={i === cells.length - 1}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -199,7 +237,7 @@ export function CellsColumn({
                       </button>
                       <button
                         className="cell-mini-btn"
-                        title="Duplicar celda"
+                        title={t("cells.duplicate")}
                         onClick={(e) => {
                           e.stopPropagation();
                           onDuplicateCell(cell.id);
@@ -209,7 +247,7 @@ export function CellsColumn({
                       </button>
                       <button
                         className="cell-mini-btn danger"
-                        title="Eliminar celda"
+                        title={t("cells.deleteCell")}
                         onClick={(e) => {
                           e.stopPropagation();
                           onDeleteCell(cell.id);
@@ -232,7 +270,7 @@ export function CellsColumn({
                     ) : (
                       <button
                         className={`run-btn ${cell.status === "stale" ? "stale" : ""}`}
-                        title="Ejecutar celda (Cmd+Enter)"
+                        title={t("cells.runCell")}
                         onClick={(e) => {
                           e.stopPropagation();
                           onRunCell(cell.id);
@@ -249,10 +287,10 @@ export function CellsColumn({
                     {[
                       ["H1", "# "],
                       ["H2", "## "],
-                      ["B", "**texto**"],
-                      ["I", "*texto*"],
-                      ["Lista", "\n- "],
-                      ["Código", "`código`"],
+                      ["B", t("cells.mdBold")],
+                      ["I", t("cells.mdItalic")],
+                      [t("cells.mdList"), "\n- "],
+                      [t("cells.mdCode"), t("cells.mdCodeSnippet")],
                       ["LaTeX $$", "\n$$\n\\sum_{i=1}^{n} x_i\n$$\n"],
                     ].map(([lbl, snippet]) => (
                       <button
@@ -279,6 +317,21 @@ export function CellsColumn({
                   cellType={cell.cell_type}
                   sqlSchema={sqlSchema}
                   workspaceFiles={workspaceFileNames}
+                  knownSymbols={
+                    cell.cell_type === "py"
+                      ? collectPriorNotebookSymbols(cells, i)
+                      : undefined
+                  }
+                  priorCellsContext={
+                    aiEnabled && cell.cell_type !== "md"
+                      ? buildPriorCellsContext(cells, i)
+                      : ""
+                  }
+                  aiEnabled={aiEnabled}
+                  aiProvider={settings.aiProvider}
+                  aiModel={settings.aiModel}
+                  aiCustomCommand={settings.aiCustomCommand}
+                  aiPromptSignal={aiPromptSignals[cell.id] ?? 0}
                   showLineNumbers={settings.showLineNumbers}
                   wordWrap={settings.wordWrap}
                   lintStrict={settings.lintStrict}
@@ -303,24 +356,28 @@ export function CellsColumn({
                     >
                       <span>
                         {cell.status === "error"
-                          ? `${cell.consoleExpanded ? "▾" : "▸"} Error · ${cell.result?.error_type}: ${cell.result?.error_msg}`
+                          ? `${cell.consoleExpanded ? "▾" : "▸"} ${t("cells.error")} · ${cell.result?.error_type}: ${cell.result?.error_msg}`
                           : cell.result?.stdout
-                            ? `${cell.consoleExpanded ? "▾" : "▸"} Consola · ${cell.result.stdout.trim().split("\n")[0]}`
-                            : `${cell.consoleExpanded ? "▾" : "▸"} Consola · OK (0 errores)`}
+                            ? `${cell.consoleExpanded ? "▾" : "▸"} ${t("cells.console")} · ${cell.result.stdout.trim().split("\n")[0]}`
+                            : `${cell.consoleExpanded ? "▾" : "▸"} ${t("cells.consoleOk")}`}
                       </span>
                       <span className="strip-action">
-                        {cell.consoleExpanded ? "Ocultar" : "Ver"}
+                        {cell.consoleExpanded ? t("cells.hide") : t("cells.show")}
                       </span>
                     </button>
                     {cell.consoleExpanded && (
                       <div className="strip-detail-wrap">
                         {(() => {
-                          const missingPkg = extractMissingPackage(cell.result);
+                          const missingPkg = extractMissingPackage(
+                            cell.result,
+                            workspaceFileNames
+                          );
                           if (!missingPkg) return null;
                           return (
                             <div className="quick-install-row">
                               <span>
-                                Falta el paquete <code>{missingPkg}</code>
+                                {t("cells.missingPkg")}{" "}
+                                <code>{missingPkg}</code>
                               </span>
                               <button
                                 className="quick-install-btn"
@@ -331,8 +388,10 @@ export function CellsColumn({
                                 }}
                               >
                                 {pkgBusy === missingPkg
-                                  ? `Instalando ${missingPkg}...`
-                                  : `+ Instalar ${missingPkg} y re-ejecutar`}
+                                  ? t("cells.installingPkg", { pkg: missingPkg })
+                                  : t("cells.installAndRerun", {
+                                      pkg: missingPkg,
+                                    })}
                               </button>
                             </div>
                           );
@@ -340,7 +399,7 @@ export function CellsColumn({
                         <pre className="strip-body">
                           {cell.result?.traceback ||
                             cell.result?.stdout ||
-                            "(Sin salida de consola)"}
+                            t("cells.noConsoleOut")}
                         </pre>
                       </div>
                     )}
@@ -361,12 +420,13 @@ export function CellsColumn({
                         }}
                       >
                         <span>
-                          {cell.statsExpanded ? "▾" : "▸"} Resumen datos (
-                          {cell.result.numeric_stats.length} cols numéricas ·
-                          mean / min / max)
+                          {cell.statsExpanded ? "▾" : "▸"}{" "}
+                          {t("cells.statsHeader", {
+                            count: cell.result.numeric_stats.length,
+                          })}
                         </span>
                         <span className="strip-action">
-                          {cell.statsExpanded ? "Ocultar" : "Ver"}
+                          {cell.statsExpanded ? t("cells.hide") : t("cells.show")}
                         </span>
                       </button>
                       {cell.statsExpanded && (
@@ -374,11 +434,11 @@ export function CellsColumn({
                           <table className="stats-mini-table">
                             <thead>
                               <tr>
-                                <th>Columna</th>
-                                <th>Promedio</th>
-                                <th>Mín</th>
-                                <th>Máx</th>
-                                <th>Desv.</th>
+                                <th>{t("cells.statsCol")}</th>
+                                <th>{t("cells.statsMean")}</th>
+                                <th>{t("cells.statsMin")}</th>
+                                <th>{t("cells.statsMax")}</th>
+                                <th>{t("cells.statsStd")}</th>
                               </tr>
                             </thead>
                             <tbody>

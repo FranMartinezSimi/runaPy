@@ -72,6 +72,7 @@ def lint_code(
     code: str,
     namespace: dict[str, Any],
     strict: bool = False,
+    known_symbols: list[str] | set[str] | None = None,
 ) -> dict[str, Any]:
     """
     Lint a Python cell using Ruff (fast Rust linter) with automatic fallback to `ast.parse`.
@@ -89,8 +90,14 @@ def lint_code(
             "engine": "ast",
         }
 
+    # Notebook-aware rule set: ignore per-cell false positives like F401 (imports used
+    # in later cells), E402 (imports in middle cells), W292 (cells lack EOF newline),
+    # B018 (bare final expression used for rich output), and E501 (line length).
     select_rules = "E,F,W,B,SIM,UP" if strict else "E,F"
-    ignore_rules = "E501" if strict else "E501,E402"
+    ignore_rules = "E501,E402,F401,W292,B018"
+
+    known_set = set(known_symbols) if known_symbols else set()
+    ruff_input = transformed if transformed.endswith("\n") else transformed + "\n"
 
     try:
         proc = subprocess.run(
@@ -104,7 +111,7 @@ def lint_code(
                 f"--ignore={ignore_rules}",
                 "-",
             ],
-            input=transformed,
+            input=ruff_input,
             capture_output=True,
             text=True,
             timeout=5,
@@ -119,15 +126,12 @@ def lint_code(
             code_id = item.get("code") or "SyntaxError"
             msg = item.get("message") or ""
 
-            # Never flag Runa's internal magic helper
+            # Never flag Runa's internal magic helper or symbols defined in RAM / prior cells
             if code_id == "F821":
                 m = _UNDEF_RE.search(msg)
                 if m:
                     sym = m.group(1)
-                    if sym == "__runa_shell__":
-                        continue
-                    # In notebook mode (non-strict), ignore symbols already live in RAM
-                    if not strict and sym in namespace:
+                    if sym == "__runa_shell__" or sym in namespace or sym in known_set:
                         continue
 
             loc = item.get("location") or {}

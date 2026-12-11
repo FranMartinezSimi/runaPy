@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { createBlankDocumentCells } from "../lib/cells";
 import { buildHtmlReport } from "../lib/exportHtml";
+import { translate } from "../lib/i18n";
 import { createDocumentTab, findTabByPath } from "../lib/tabs";
 import type {
   AppSettings,
@@ -147,12 +148,18 @@ export function useDocumentIO({
           setEnvPrompt({ dir: selected, mode: "bootstrap" });
         } else {
           showToast(
-            `Proyecto abierto: ${selected.split("/").pop()} (.venv detectado y activo)`
+            translate(settings.language, "toast.projectOpened", {
+              name: selected.split("/").pop() ?? selected,
+            })
           );
         }
       }
     } catch (err) {
-      showToast(`Error abriendo carpeta: ${String(err)}`);
+      showToast(
+        translate(settings.language, "toast.folderOpenError", {
+          err: String(err),
+        })
+      );
     }
   };
 
@@ -162,7 +169,11 @@ export function useDocumentIO({
       const existing = findTabByPath(tabs, path);
       if (existing) {
         selectTab(existing.id);
-        showToast(`Pestaña activa: ${existing.title}`);
+        showToast(
+          translate(settings.language, "toast.tabActive", {
+            title: existing.title,
+          })
+        );
         return;
       }
 
@@ -226,12 +237,20 @@ export function useDocumentIO({
       }
 
       if (isIpynb) {
-        showToast("Notebook .ipynb importado — guardalo como .py con Cmd+S");
+        showToast(translate(settings.language, "toast.ipynbImported"));
       } else {
-        showToast(`Abierto en pestaña: ${path.split("/").pop()}`);
+        showToast(
+          translate(settings.language, "toast.openedInTab", {
+            name: path.split("/").pop() ?? path,
+          })
+        );
       }
     } catch (err) {
-      showToast(`Error abriendo archivo: ${String(err)}`);
+      showToast(
+        translate(settings.language, "toast.fileOpenError", {
+          err: String(err),
+        })
+      );
     }
   };
 
@@ -265,9 +284,15 @@ export function useDocumentIO({
       setDocPath(targetPath);
       setDirty(false);
       await refreshFiles();
-      showToast(`Guardado: ${targetPath.split("/").pop()}`);
+      showToast(
+        translate(settings.language, "toast.saved", {
+          name: targetPath.split("/").pop() ?? targetPath,
+        })
+      );
     } catch (err) {
-      showToast(`Error guardando: ${String(err)}`);
+      showToast(
+        translate(settings.language, "toast.saveError", { err: String(err) })
+      );
     }
   };
 
@@ -284,27 +309,43 @@ export function useDocumentIO({
       if (!chosen) return;
       await invoke("save_document", { path: chosen, doc: buildDocPayload() });
       await refreshFiles();
-      showToast(`Exportado .ipynb: ${chosen.split("/").pop()}`);
+      showToast(
+        translate(settings.language, "toast.exportedIpynb", {
+          name: chosen.split("/").pop() ?? chosen,
+        })
+      );
     } catch (err) {
-      showToast(`Error exportando .ipynb: ${String(err)}`);
+      showToast(
+        translate(settings.language, "toast.exportIpynbError", {
+          err: String(err),
+        })
+      );
     }
   };
 
   const handleExportHtml = async () => {
     if (cells.length === 0) return;
     try {
-      const title = docPath?.split("/").pop() ?? "informe.py";
+      const title = docPath?.split("/").pop() ?? "report.py";
       const chosen = await saveDialog({
-        defaultPath: workspaceDir ? `${workspaceDir}/informe.html` : "informe.html",
-        filters: [{ name: "Informe HTML", extensions: ["html"] }],
+        defaultPath: workspaceDir ? `${workspaceDir}/report.html` : "report.html",
+        filters: [{ name: "HTML Report", extensions: ["html"] }],
       });
       if (!chosen) return;
       const html = buildHtmlReport(title, cells);
       await invoke("save_text_file", { path: chosen, content: html });
       await refreshFiles();
-      showToast(`Informe HTML exportado: ${chosen.split("/").pop()}`);
+      showToast(
+        translate(settings.language, "toast.exportedHtml", {
+          name: chosen.split("/").pop() ?? chosen,
+        })
+      );
     } catch (err) {
-      showToast(`Error exportando HTML: ${String(err)}`);
+      showToast(
+        translate(settings.language, "toast.exportHtmlError", {
+          err: String(err),
+        })
+      );
     }
   };
 

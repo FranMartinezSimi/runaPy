@@ -1,4 +1,9 @@
 @import "./styles/tokens.css";
 @import "./styles/layout.css";
-@import "./styles/components.css";
+@import "./styles/primitives.css";
+@import "./styles/drawers.css";
+@import "./styles/cells.css";
+@import "./styles/preview-inspector.css";
+@import "./styles/terminal.css";
+@import "./styles/editor-cm.css";
 @import "./styles/themes.css";

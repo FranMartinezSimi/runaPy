@@ -1,0 +1,573 @@
+/* Drawer Items & Packages */
+.drawer-item {
+  padding: 6px 8px;
+  background: var(--bg-surface);
+  border-radius: 5px;
+  border: 1px solid transparent;
+  text-align: left;
+  width: 100%;
+}
+
+.drawer-item.clickable {
+  cursor: pointer;
+}
+
+.drawer-item.selected {
+  background: #17253b;
+  border-color: var(--border-active);
+}
+
+.item-name {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-primary);
+}
+
+.item-sub {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.empty-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.folder-pill {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  background: var(--bg-app);
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+
+.pkg-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  color: var(--text-muted);
+}
+
+.pkg-search input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: var(--mono);
+  font-size: 11px;
+  width: 100%;
+}
+
+.pkg-install-btn {
+  padding: 6px 10px;
+  background: var(--accent-py);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pkg-install-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pkg-msg {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--accent-ok);
+  word-break: break-word;
+}
+
+/* Connections & Settings panels */
+.conn-form,
+.setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.setting-group label {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.conn-form select,
+.conn-form input[type="text"],
+.conn-form input[type="password"],
+.setting-group select {
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--text-primary);
+  font-family: var(--mono);
+  font-size: 11px;
+  outline: none;
+  width: 100%;
+}
+
+.conn-input-row {
+  display: flex;
+  gap: 5px;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.table-chip {
+  display: inline-block;
+  margin: 4px 4px 0 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-sql);
+  font-family: var(--mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+/* Compact VS Code-style collapsible file list */
+.file-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.file-group-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  padding: 3px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  cursor: pointer;
+  text-align: left;
+}
+
+.file-group-head:hover {
+  color: var(--text-primary);
+}
+
+.file-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.file-row:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.file-row.selected {
+  background: rgba(59, 130, 246, 0.16);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.file-row-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-row-size {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.file-row-actions {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.file-row:hover .file-row-size {
+  display: none;
+}
+
+.file-row:hover .file-row-actions {
+  display: inline-flex;
+}
+
+.file-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-active);
+}
+
+.file-inline-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 2px 3px;
+}
+
+.file-inline-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.file-inline-icon:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.file-inline-icon.ok {
+  color: var(--accent-ok);
+}
+
+.file-inline-icon.danger {
+  color: var(--accent-err);
+}
+
+.file-delete-confirm {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.file-delete-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--accent-err);
+}
+
+.file-ic {
+  flex-shrink: 0;
+}
+
+.file-ic.sql {
+  color: var(--accent-sql);
+}
+
+.file-ic.py {
+  color: var(--accent-py);
+}
+
+.file-ic.md {
+  color: var(--text-muted);
+}
+
+.file-empty {
+  padding: 2px 18px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* Compact Outline (VS Code / Zed style) */
+.outline-filter-btn {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.outline-filter-btn.active {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: var(--border-active);
+  color: var(--text-primary);
+}
+
+.outline-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.outline-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  background: transparent;
+  border: none;
+  border-left: 2px solid transparent;
+  border-radius: 0 4px 4px 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+  font-size: 11.5px;
+  line-height: 1;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.outline-row:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.outline-row.selected {
+  background: rgba(59, 130, 246, 0.14);
+  border-left-color: var(--accent-py);
+  color: var(--text-primary);
+}
+
+.outline-row.is-heading {
+  color: var(--text-primary);
+  font-weight: 600;
+  margin-top: 3px;
+}
+
+.outline-row.is-heading:first-child {
+  margin-top: 0;
+}
+
+.outline-row.is-prose {
+  color: var(--text-muted);
+  opacity: 0.72;
+}
+
+.outline-row.is-prose:hover,
+.outline-row.is-prose.selected {
+  opacity: 1;
+}
+
+.outline-badge {
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  width: 22px;
+  text-align: left;
+  opacity: 0.72;
+}
+
+.outline-badge.badge-py {
+  color: var(--accent-py);
+}
+
+.outline-badge.badge-sql {
+  color: var(--accent-sql);
+}
+
+.outline-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.outline-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+
+.outline-dot.dot-error {
+  background: #ef4444;
+}
+
+.outline-dot.dot-stale {
+  background: #f59e0b;
+}
+
+.outline-dot.dot-running {
+  background: var(--accent-py);
+  animation: outlinePulse 1.1s ease-in-out infinite;
+}
+
+@keyframes outlinePulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+/* PyPI Package Autocomplete Suggestions */
+.pkg-suggest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pkg-suggest-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.pkg-suggest-row:hover:not(:disabled) {
+  border-color: var(--border-active);
+  background: var(--bg-elevated);
+}
+
+.pkg-suggest-row.is-installed {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.pkg-suggest-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pkg-suggest-name {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pkg-suggest-desc {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pkg-suggest-action {
+  flex-shrink: 0;
+  color: var(--accent-py);
+  display: inline-flex;
+  align-items: center;
+}
+
+.pkg-suggest-row.is-installed .pkg-suggest-action {
+  color: var(--accent-ok);
+}
+
+.files-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.files-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 6px;
+  font-size: 10.5px;
+}
+
+.ai-settings-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.ai-settings-actions .mini-action-btn {
+  flex: 1;
+}
+
+.ai-test-banner {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.ai-test-banner.ok {
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--accent-ok);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.ai-test-banner.err {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--accent-err);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}

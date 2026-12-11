@@ -4,7 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import { RotateCw, TerminalSquare, X } from "lucide-react";
+import { Play, RotateCw, TerminalSquare, X } from "lucide-react";
+import { useI18n } from "../lib/i18nContext";
 import type { ThemeId } from "../types";
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
   height: number;
   workspaceDir: string;
   theme: ThemeId;
+  aiLaunchLabel?: string | null;
+  aiLaunchCmd?: string | null;
   onResizeStart: (e: React.MouseEvent) => void;
   onClose: () => void;
 }
@@ -161,9 +164,12 @@ export function TerminalPanel({
   height,
   workspaceDir,
   theme,
+  aiLaunchLabel,
+  aiLaunchCmd,
   onResizeStart,
   onClose,
 }: Props) {
+  const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -194,7 +200,9 @@ export function TerminalPanel({
       spawnedRef.current = true;
       term.focus();
     } catch (e) {
-      term.writeln(`\r\n\x1b[31mError al iniciar terminal: ${String(e)}\x1b[0m`);
+      term.writeln(
+        `\r\n\x1b[31m${t("terminal.spawnError", { err: String(e) })}\x1b[0m`
+      );
     }
   };
 
@@ -307,6 +315,15 @@ export function TerminalPanel({
     ? workspaceDir.split("/").filter(Boolean).slice(-2).join("/")
     : "~";
 
+  const handleLaunchAiInTerminal = async () => {
+    if (!aiLaunchCmd) return;
+    if (!spawnedRef.current || exited) {
+      await spawnShell();
+    }
+    invoke("pty_write", { data: `${aiLaunchCmd}\r` }).catch(() => {});
+    termRef.current?.focus();
+  };
+
   return (
     <div
       className="terminal-dock"
@@ -318,21 +335,36 @@ export function TerminalPanel({
       <div
         className="terminal-resize-handle"
         onMouseDown={onResizeStart}
-        title="Arrastrá para cambiar la altura de la terminal"
+        title={t("terminal.resizeTitle")}
       />
       <div className="terminal-header">
         <div className="terminal-header-left">
           <TerminalSquare size={13} />
-          <span className="terminal-title">TERMINAL</span>
+          <span className="terminal-title">{t("terminal.title")}</span>
           <span className="terminal-cwd" title={workspaceDir}>
             {shortDir}
           </span>
-          {exited && <span className="terminal-status-exited">cerrada</span>}
+          {exited && (
+            <span className="terminal-status-exited">{t("terminal.exited")}</span>
+          )}
         </div>
         <div className="terminal-header-right">
+          {aiLaunchLabel && aiLaunchCmd && (
+            <button
+              className="terminal-ai-btn"
+              title={t("terminal.launchAiTitle", {
+                label: aiLaunchLabel,
+                cmd: aiLaunchCmd,
+              })}
+              onClick={() => void handleLaunchAiInTerminal()}
+            >
+              <Play size={10} />
+              <span>{aiLaunchLabel}</span>
+            </button>
+          )}
           <button
             className="terminal-icon-btn"
-            title="Reiniciar terminal en la carpeta actual"
+            title={t("terminal.restartTitle")}
             onClick={() => {
               termRef.current?.clear();
               void spawnShell();
@@ -342,7 +374,7 @@ export function TerminalPanel({
           </button>
           <button
             className="terminal-icon-btn"
-            title="Ocultar terminal (Ctrl+`)"
+            title={t("terminal.hideTitle")}
             onClick={onClose}
           >
             <X size={13} />

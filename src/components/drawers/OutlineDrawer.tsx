@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useI18n } from "../../lib/i18nContext";
 import { buildOutlineItems } from "../../lib/outline";
 import type { CellModel } from "../../types";
 
@@ -13,6 +14,7 @@ export function OutlineDrawer({
   activeId,
   onSelectCell,
 }: OutlineDrawerProps) {
+  const { t } = useI18n();
   const [outlineOnlyHeadings, setOutlineOnlyHeadings] = useState(false);
 
   const allEntries = buildOutlineItems(cells);
@@ -23,23 +25,21 @@ export function OutlineDrawer({
   return (
     <div className="drawer-body">
       <div className="drawer-head-row">
-        <div className="drawer-title">ÍNDICE</div>
+        <div className="drawer-title">{t("outline.title")}</div>
         <button
           className={`mini-action-btn outline-filter-btn ${
             outlineOnlyHeadings ? "active" : ""
           }`}
           onClick={() => setOutlineOnlyHeadings((v) => !v)}
-          title="Mostrar solo encabezados Markdown (#, ##, ###)"
+          title={t("outline.headingsTitle")}
         >
-          Títulos
+          {t("outline.headingsBtn")}
         </button>
       </div>
       {cells.length === 0 ? (
-        <div className="empty-hint">Abrí o creá un documento.</div>
+        <div className="empty-hint">{t("outline.emptyDoc")}</div>
       ) : visibleEntries.length === 0 ? (
-        <div className="empty-hint">
-          Sin títulos Markdown (#). Desactivá «Títulos» para ver todas las celdas.
-        </div>
+        <div className="empty-hint">{t("outline.noHeadings")}</div>
       ) : (
         <div className="outline-rows">
           {visibleEntries.map((entry) => {
@@ -49,11 +49,11 @@ export function OutlineDrawer({
             const num = String(index + 1).padStart(2, "0");
             const statusTooltip =
               cell.status === "error"
-                ? " · Error"
+                ? t("outline.statusError")
                 : cell.status === "stale"
-                  ? " · Desactualizada"
+                  ? t("outline.statusStale")
                   : cell.status === "running"
-                    ? " · Ejecutando"
+                    ? t("outline.statusRunning")
                     : "";
             return (
               <button

@@ -455,3 +455,16 @@ def test_uds_server_survives_idle_sigint_and_exits_cleanly_on_sigterm():
             proc.wait(timeout=5)
 
     assert not sock_path.exists(), f"Socket file {sock_path} was not removed after SIGTERM"
+
+
+def test_import_local_module_created_hot_in_workspace(engine, tmp_path):
+    engine.set_cwd({"path": str(tmp_path)})
+    # Create a brand new local module AFTER set_cwd (simulating terminal creation)
+    (tmp_path / "hot_config_xyz.py").write_text(
+        "SECRET_NUM = 777\ndef greet():\n    return 'ok'\n"
+    )
+    res = engine.run_python(
+        {"code": "from hot_config_xyz import SECRET_NUM, greet\n(SECRET_NUM, greet())"}
+    )
+    assert res["ok"] is True, res
+    assert res["value_repr"] == "(777, 'ok')"

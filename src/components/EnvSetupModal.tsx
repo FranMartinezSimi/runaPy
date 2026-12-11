@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useI18n } from "../lib/i18nContext";
 import type { EnvPromptState, PythonVersionOption } from "../types";
 
 interface EnvSetupModalProps {
@@ -22,6 +23,7 @@ export function EnvSetupModal({
   onBootstrapExistingVenv,
   onInitProjectEnv,
 }: EnvSetupModalProps) {
+  const { t } = useI18n();
   if (!envPrompt) return null;
 
   return (
@@ -33,8 +35,8 @@ export function EnvSetupModal({
         <div className="lightbox-head">
           <strong>
             {envPrompt.mode === "bootstrap"
-              ? "Entorno .venv existente detectado"
-              : "Configurar entorno Python para esta carpeta"}
+              ? t("env.bootstrapTitle")
+              : t("env.createTitle")}
           </strong>
           <button className="icon-btn" disabled={envBusy} onClick={onClose}>
             <X size={14} />
@@ -43,37 +45,36 @@ export function EnvSetupModal({
         {envPrompt.mode === "bootstrap" ? (
           <>
             <p className="env-modal-desc">
-              La carpeta <code>{envPrompt.dir.split("/").pop()}</code> ya tiene un
-              entorno <code>.venv</code> / <code>venv</code> creado, pero le faltan
-              las librerías mínimas del motor (<code>duckdb</code>,{" "}
-              <code>pandas</code>, <code>matplotlib</code>). Podemos instalarlas ahí
-              mismo sin tocar tus demás paquetes, o usar el entorno por defecto.
+              {t("env.bootstrapDesc1")}{" "}
+              <code>{envPrompt.dir.split("/").pop()}</code>{" "}
+              {t("env.bootstrapDesc2")} <code>.venv</code> / <code>venv</code>{" "}
+              {t("env.bootstrapDesc3")} (<code>duckdb</code>,{" "}
+              <code>pandas</code>, <code>matplotlib</code>)
+              {t("env.bootstrapDesc4")}
             </p>
             <div className="env-modal-actions">
               <button className="pill" disabled={envBusy} onClick={onUseBaseEnv}>
-                Usar entorno por defecto (Base)
+                {t("env.useBase")}
               </button>
               <button
                 className="pkg-install-btn"
                 disabled={envBusy}
                 onClick={onBootstrapExistingVenv}
               >
-                {envBusy
-                  ? "Preparando .venv existente..."
-                  : "Instalar motor en este .venv"}
+                {envBusy ? t("env.bootstrapping") : t("env.bootstrapBtn")}
               </button>
             </div>
           </>
         ) : (
           <>
             <p className="env-modal-desc">
-              La carpeta <code>{envPrompt.dir.split("/").pop()}</code> todavía no
-              tiene un entorno <code>.venv</code> propio. Elegí la versión base de
-              Python para crearlo con <code>uv</code> (incluye DuckDB, Pandas,
-              Polars, PyArrow y Matplotlib), o seguí usando el entorno por defecto.
+              {t("env.bootstrapDesc1")}{" "}
+              <code>{envPrompt.dir.split("/").pop()}</code>{" "}
+              {t("env.createDesc2")} <code>.venv</code> {t("env.createDesc3")}{" "}
+              <code>uv</code> {t("env.createDesc4")}
             </p>
             <div className="setting-group">
-              <label>Versión de Python base</label>
+              <label>{t("env.basePyLabel")}</label>
               <select
                 value={envPyVersion}
                 disabled={envBusy}
@@ -81,19 +82,15 @@ export function EnvSetupModal({
                   onChangeEnvPyVersion(e.target.value as PythonVersionOption)
                 }
               >
-                <option value="3.11">
-                  Python 3.11 (máxima compatibilidad de wheels)
-                </option>
-                <option value="3.12">
-                  Python 3.12 (recomendado para Data Science)
-                </option>
+                <option value="3.11">{t("env.py311")}</option>
+                <option value="3.12">{t("env.py312")}</option>
                 <option value="3.13">Python 3.13</option>
                 <option value="3.14">Python 3.14</option>
               </select>
             </div>
             <div className="env-modal-actions">
               <button className="pill" disabled={envBusy} onClick={onUseBaseEnv}>
-                Usar entorno por defecto (Base)
+                {t("env.useBase")}
               </button>
               <button
                 className="pkg-install-btn"
@@ -101,8 +98,8 @@ export function EnvSetupModal({
                 onClick={() => onInitProjectEnv(envPyVersion)}
               >
                 {envBusy
-                  ? `Creando .venv (Python ${envPyVersion})...`
-                  : `Crear .venv (Python ${envPyVersion})`}
+                  ? t("env.creating", { ver: envPyVersion })
+                  : t("env.createBtn", { ver: envPyVersion })}
               </button>
             </div>
           </>

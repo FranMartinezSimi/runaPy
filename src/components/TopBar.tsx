@@ -5,6 +5,7 @@ import {
   PanelLeft,
   PanelLeftClose,
 } from "lucide-react";
+import { useI18n } from "../lib/i18nContext";
 import type { ViewLayout } from "../types";
 
 interface TopBarProps {
@@ -26,16 +27,14 @@ export function TopBar({
   viewLayout,
   onChangeViewLayout,
 }: TopBarProps) {
+  const { t } = useI18n();
+
   return (
     <header className="topbar">
       <div className="topbar-left">
         <button
           className="icon-btn"
-          title={
-            drawerOpen
-              ? "Ocultar panel lateral (Cmd+B)"
-              : "Mostrar panel lateral (Cmd+B)"
-          }
+          title={drawerOpen ? t("topbar.hideSidebar") : t("topbar.showSidebar")}
           onClick={onToggleDrawer}
         >
           {drawerOpen ? <PanelLeftClose size={14} /> : <PanelLeft size={14} />}
@@ -48,27 +47,27 @@ export function TopBar({
       </div>
       <div className="topbar-right">
         {hasCells && (
-          <div className="layout-switch" title="Cambiar distribución de paneles">
+          <div className="layout-switch" title={t("topbar.switchLayout")}>
             <button
               className={`layout-btn icon-only ${viewLayout === "code" ? "active" : ""}`}
-              title="Solo Código"
-              aria-label="Solo Código"
+              title={t("topbar.codeOnly")}
+              aria-label={t("topbar.codeOnly")}
               onClick={() => onChangeViewLayout("code")}
             >
               <Code2 size={14} />
             </button>
             <button
               className={`layout-btn icon-only ${viewLayout === "both" ? "active" : ""}`}
-              title="Código + Resultado"
-              aria-label="Código + Resultado"
+              title={t("topbar.codeAndResult")}
+              aria-label={t("topbar.codeAndResult")}
               onClick={() => onChangeViewLayout("both")}
             >
               <Columns2 size={14} />
             </button>
             <button
               className={`layout-btn icon-only ${viewLayout === "result" ? "active" : ""}`}
-              title="Solo Resultado"
-              aria-label="Solo Resultado"
+              title={t("topbar.resultOnly")}
+              aria-label={t("topbar.resultOnly")}
               onClick={() => onChangeViewLayout("result")}
             >
               <FileText size={14} />

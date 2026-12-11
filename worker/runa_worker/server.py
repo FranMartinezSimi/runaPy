@@ -16,6 +16,7 @@ def serve(socket_path: str) -> None:
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(socket_path)
     server.listen(4)
+    server.settimeout(0.5)
 
     signal.signal(signal.SIGINT, signal.default_int_handler)
 
@@ -28,6 +29,8 @@ def serve(socket_path: str) -> None:
         while True:
             try:
                 conn, _ = server.accept()
+            except socket.timeout:
+                continue
             except KeyboardInterrupt:
                 # Ignore stray SIGINT arriving while idle between requests
                 continue

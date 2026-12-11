@@ -3,6 +3,7 @@ import type { AppSettings } from "../types";
 export const SETTINGS_KEY = "pyworkbench_settings";
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  language: "en",
   theme: "dark",
   editorFontFamily: "JetBrains Mono",
   editorFontSize: 12.5,
@@ -13,6 +14,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sqlOutputFormat: "pandas",
   sampleLimit: 5000,
   autoSaveOnRun: false,
+  aiProvider: "auto",
+  aiModel: "",
+  aiCustomCommand: "",
+  showTerminalAiLauncher: true,
 };
 
 export function loadSettings(

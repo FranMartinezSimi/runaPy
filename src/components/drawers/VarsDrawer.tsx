@@ -1,4 +1,5 @@
 import { formatBytes } from "../../lib/cells";
+import { useI18n } from "../../lib/i18nContext";
 import type { WorkspaceVar } from "../../types";
 
 interface VarsDrawerProps {
@@ -7,13 +8,13 @@ interface VarsDrawerProps {
 }
 
 export function VarsDrawer({ vars, onInspectTabularVar }: VarsDrawerProps) {
+  const { t } = useI18n();
+
   return (
     <div className="drawer-body">
-      <div className="drawer-title">EN MEMORIA (RAM)</div>
+      <div className="drawer-title">{t("vars.title")}</div>
       {vars.length === 0 ? (
-        <div className="empty-hint">
-          Ejecutá una celda SQL o Python para ver variables en RAM.
-        </div>
+        <div className="empty-hint">{t("vars.empty")}</div>
       ) : (
         vars.map((v) => (
           <button

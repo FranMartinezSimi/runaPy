@@ -1,0 +1,299 @@
+/* Pills & Generic Buttons */
+.env-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: #0f291e;
+  color: var(--accent-ok);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pill {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pill-stale {
+  background: #2a2111;
+  color: var(--accent-stale);
+  border-color: #5c4518;
+}
+
+.pill-stale-soft {
+  background: #1f1b12;
+  color: var(--accent-stale);
+}
+
+.pill-ok {
+  color: var(--accent-ok);
+  cursor: default;
+}
+
+.pill-danger {
+  background: #2b1316;
+  color: var(--accent-err);
+  border-color: #7f1d1d;
+}
+
+.pill-muted {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mini-action-btn {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+/* Toast */
+.toast-bar {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #17253b;
+  border: 1px solid var(--border-active);
+  color: #e8ecf4;
+  padding: 7px 14px;
+  border-radius: 7px;
+  font-family: var(--mono);
+  font-size: 11px;
+  z-index: 50;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* Modals (Lightbox & Env Setup) */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 7, 10, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 28px;
+}
+
+.lightbox-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 14px;
+  max-width: 92vw;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lightbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.lightbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lightbox-actions a {
+  text-decoration: none;
+}
+
+.lightbox-card img {
+  max-width: 100%;
+  max-height: 78vh;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.env-modal {
+  max-width: 460px;
+  width: 100%;
+}
+
+.env-modal-desc {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.env-modal-desc code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  background: var(--bg-elevated);
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--text-primary);
+}
+
+.env-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* Popovers, Metrics Monitor & Python Picker */
+.popover-anchor {
+  position: relative;
+}
+
+.topbar-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 260px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 80;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.topbar-popover.py-picker {
+  width: 195px;
+  gap: 5px;
+}
+
+.popover-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.metrics-grid > div {
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metrics-grid strong {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+
+.m-lbl {
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.spark-box {
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.spark-svg {
+  width: 100%;
+  height: 44px;
+}
+
+.popover-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.danger-btn {
+  color: var(--accent-err) !important;
+  border-color: rgba(248, 113, 113, 0.4) !important;
+}
+
+.py-opt {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--bg-surface);
+  border: 1px solid transparent;
+  color: var(--text-primary);
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.py-opt:hover {
+  border-color: var(--border-active);
+}
+
+.py-opt.current {
+  background: #17253b;
+  border-color: var(--border-active);
+  color: #93c5fd;
+}
+
+.setting-input {
+  width: 100%;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 6px 8px;
+  outline: none;
+}
+
+.setting-input:focus {
+  border-color: var(--border-active);
+}

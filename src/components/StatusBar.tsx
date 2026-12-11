@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { RotateCcw, Square } from "lucide-react";
+import { useI18n } from "../lib/i18nContext";
 import type { PythonVersionOption, WorkerStatus } from "../types";
 
 interface StatusBarProps {
@@ -41,6 +42,7 @@ export function StatusBar({
   onSwitchPythonVersion,
   onRestartWorker,
 }: StatusBarProps) {
+  const { t } = useI18n();
   const [showMonitor, setShowMonitor] = useState(false);
   const [showPyPicker, setShowPyPicker] = useState(false);
 
@@ -51,28 +53,32 @@ export function StatusBar({
           <>
             {isRunningAny ? (
               <button className="sb-btn sb-danger" onClick={onCancelExecution}>
-                <Square size={10} /> Detener (SIGINT)
+                <Square size={10} /> {t("status.stop")}
               </button>
             ) : staleCount > 0 ? (
               <button className="sb-btn sb-stale" onClick={onRunStaleCells}>
-                ⚡ Run Stale ({staleCount})
+                ⚡ {t("status.runStale", { count: staleCount })}
               </button>
             ) : (
-              <span className="sb-text sb-ok">● Sincronizado</span>
+              <span className="sb-text sb-ok">● {t("status.synced")}</span>
             )}
             <span className="sb-sep">|</span>
             <button
               className={`sb-btn ${sampleMode ? "sb-stale" : ""}`}
               title={
                 sampleMode
-                  ? `Modo muestra activo (${sampleLimit.toLocaleString()} filas). Clic para cargar dataset completo.`
-                  : "Dataset completo activo. Clic para volver a modo muestra."
+                  ? t("status.sampleTitleOn", {
+                      limit: sampleLimit.toLocaleString(),
+                    })
+                  : t("status.sampleTitleOff")
               }
               onClick={onToggleSampleMode}
             >
               {sampleMode
-                ? `Sample ${(sampleLimit / 1000).toFixed(0)}k`
-                : "Dataset: Full"}
+                ? t("status.sampleShort", {
+                    k: (sampleLimit / 1000).toFixed(0),
+                  })
+                : t("status.datasetFull")}
             </button>
           </>
         )}
@@ -82,7 +88,7 @@ export function StatusBar({
         <div className="popover-anchor">
           <button
             className={`sb-btn ${isRunningAny ? "sb-stale" : ""}`}
-            title="Abrir Monitor de CPU / RAM en vivo"
+            title={t("status.monitorTitle")}
             onClick={() => {
               setShowMonitor((v) => !v);
               setShowPyPicker(false);
@@ -92,29 +98,29 @@ export function StatusBar({
               ? isRunningAny
                 ? `CPU ${(worker.cpu_pct ?? 0).toFixed(0)}% · ${Math.round(worker.rss_mb)} MB · ${runElapsedSec.toFixed(1)}s`
                 : `${Math.round(worker.rss_mb)} MB RAM · ${(worker.cpu_pct ?? 0).toFixed(0)}% CPU`
-              : "Iniciando worker..."}
+              : t("status.startingWorker")}
           </button>
           {showMonitor && (
             <div className="topbar-popover statusbar-popover">
-              <div className="popover-title">Monitor de Recursos (Árbol Worker)</div>
+              <div className="popover-title">{t("status.monitorHeader")}</div>
               <div className="metrics-grid">
                 <div>
-                  <span className="m-lbl">CPU Actual</span>
+                  <span className="m-lbl">{t("status.currentCpu")}</span>
                   <strong>{(worker.cpu_pct ?? 0).toFixed(1)}%</strong>
                 </div>
                 <div>
-                  <span className="m-lbl">RAM Actual</span>
+                  <span className="m-lbl">{t("status.currentRam")}</span>
                   <strong>{worker.rss_mb} MB</strong>
                 </div>
                 <div>
-                  <span className="m-lbl">Pico RAM</span>
+                  <span className="m-lbl">{t("status.peakRam")}</span>
                   <strong>{peakRssMb.toFixed(1)} MB</strong>
                 </div>
               </div>
               {metricsHistory.length > 1 && (
                 <div className="spark-box">
                   <span className="m-lbl">
-                    RAM (MB) — últimos {metricsHistory.length} ticks
+                    {t("status.ramHistory", { count: metricsHistory.length })}
                   </span>
                   <svg viewBox="0 0 220 44" className="spark-svg">
                     <polyline
@@ -139,7 +145,7 @@ export function StatusBar({
               )}
               <div className="popover-actions">
                 <button className="mini-action-btn" onClick={onResetWorkerMemory}>
-                  Liberar RAM
+                  {t("status.freeRam")}
                 </button>
                 <button
                   className="mini-action-btn danger-btn"
@@ -148,7 +154,7 @@ export function StatusBar({
                     setShowMonitor(false);
                   }}
                 >
-                  Forzar cierre (SIGKILL)
+                  {t("status.forceKill")}
                 </button>
               </div>
             </div>
@@ -160,7 +166,10 @@ export function StatusBar({
         <div className="popover-anchor">
           <button
             className="sb-btn"
-            title={`Python ${worker.python_version ?? "..."} · ${worker.env_label ?? "Base"} — Clic para cambiar versión`}
+            title={t("status.pyPickerTitle", {
+              ver: worker.python_version ?? "...",
+              env: worker.env_label ?? "Base",
+            })}
             disabled={!!switchingPy}
             onClick={() => {
               setShowPyPicker((v) => !v);
@@ -168,7 +177,7 @@ export function StatusBar({
             }}
           >
             {switchingPy
-              ? `Cambiando a ${switchingPy}...`
+              ? t("status.switchingPy", { ver: switchingPy })
               : `Python ${worker.python_version ?? "..."} · ${
                   worker.env_label && worker.env_label !== "Base"
                     ? ".venv"
@@ -177,7 +186,7 @@ export function StatusBar({
           </button>
           {showPyPicker && (
             <div className="topbar-popover statusbar-popover py-picker">
-              <div className="popover-title">Cambiar versión de Python (uv)</div>
+              <div className="popover-title">{t("status.switchPyHeader")}</div>
               {(["3.11", "3.12", "3.13", "3.14"] as const).map((ver) => (
                 <button
                   key={ver}
@@ -188,7 +197,9 @@ export function StatusBar({
                   }}
                 >
                   <span>Python {ver}</span>
-                  {worker.python_version?.startsWith(ver) && <span>● Activa</span>}
+                  {worker.python_version?.startsWith(ver) && (
+                    <span>● {t("status.active")}</span>
+                  )}
                 </button>
               ))}
             </div>
@@ -197,8 +208,12 @@ export function StatusBar({
 
         <span className="sb-sep">|</span>
 
-        <button className="sb-btn" title="Reiniciar worker" onClick={onRestartWorker}>
-          <RotateCcw size={11} /> Reiniciar
+        <button
+          className="sb-btn"
+          title={t("status.restartTitle")}
+          onClick={onRestartWorker}
+        >
+          <RotateCcw size={11} /> {t("status.restart")}
         </button>
       </div>
     </footer>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Plug, Unplug } from "lucide-react";
+import { useI18n } from "../../lib/i18nContext";
 import type { CellType, DbConnection } from "../../types";
 
 interface ConnectionsDrawerProps {
@@ -22,7 +23,8 @@ export function ConnectionsDrawer({
   onAddCell,
   onShowToast,
 }: ConnectionsDrawerProps) {
-  const [dbAlias, setDbAlias] = useState("mi_db");
+  const { t } = useI18n();
+  const [dbAlias, setDbAlias] = useState("my_db");
   const [dbType, setDbType] = useState<
     "sqlite" | "postgres" | "mysql" | "duckdb"
   >("sqlite");
@@ -41,10 +43,12 @@ export function ConnectionsDrawer({
         readOnly: dbReadOnly,
       });
       await onRefreshConnections();
-      onShowToast(`Conectado a ${dbAlias} (${dbType})`);
+      onShowToast(
+        t("conn.connectedToast", { alias: dbAlias.trim(), type: dbType })
+      );
       setDbConnStr("");
     } catch (err) {
-      onShowToast(`Error conectando DB: ${String(err)}`);
+      onShowToast(t("conn.errorToast", { err: String(err) }));
     } finally {
       setDbBusy(false);
     }
@@ -71,7 +75,7 @@ export function ConnectionsDrawer({
 
   return (
     <div className="drawer-body">
-      <div className="drawer-title">CONEXIONES DB (ATTACH)</div>
+      <div className="drawer-title">{t("conn.title")}</div>
       <div className="conn-form">
         <select
           value={dbType}
@@ -89,7 +93,7 @@ export function ConnectionsDrawer({
         <input
           value={dbAlias}
           onChange={(e) => setDbAlias(e.target.value)}
-          placeholder="Alias (ej. prod_pg)"
+          placeholder={t("conn.aliasPlaceholder")}
         />
         <div className="conn-input-row">
           <input
@@ -100,7 +104,7 @@ export function ConnectionsDrawer({
             onChange={(e) => setDbConnStr(e.target.value)}
             placeholder={
               dbType === "sqlite" || dbType === "duckdb"
-                ? "Ruta al archivo..."
+                ? t("conn.filePathPlaceholder")
                 : "host=... dbname=... user=... password=..."
             }
           />
@@ -116,23 +120,23 @@ export function ConnectionsDrawer({
             checked={dbReadOnly}
             onChange={(e) => setDbReadOnly(e.target.checked)}
           />
-          <span>Solo lectura (READ_ONLY)</span>
+          <span>{t("conn.readOnly")}</span>
         </label>
         <button
           className="pkg-install-btn"
           disabled={dbBusy || !dbAlias.trim() || !dbConnStr.trim()}
           onClick={handleAttachDb}
         >
-          <Plug size={11} /> {dbBusy ? "Conectando..." : "Conectar (ATTACH)"}
+          <Plug size={11} /> {dbBusy ? t("conn.connecting") : t("conn.connect")}
         </button>
       </div>
 
       <div className="drawer-section">
-        <div className="section-head">ACTIVAS ({connections.length})</div>
+        <div className="section-head">
+          {t("conn.active", { count: connections.length })}
+        </div>
         {connections.length === 0 ? (
-          <div className="empty-hint">
-            Sin bases externas conectadas. DuckDB local siempre está activo.
-          </div>
+          <div className="empty-hint">{t("conn.empty")}</div>
         ) : (
           connections.map((c) => (
             <div key={c.alias} className="drawer-item">
@@ -142,7 +146,7 @@ export function ConnectionsDrawer({
                 </span>
                 <button
                   className="cell-mini-btn danger"
-                  title="Desconectar"
+                  title={t("conn.disconnect")}
                   onClick={async () => {
                     await invoke("detach_db", { alias: c.alias });
                     await onRefreshConnections();

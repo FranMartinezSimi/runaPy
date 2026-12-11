@@ -219,6 +219,81 @@ pub fn list_workspace_files(dir: &Path) -> Vec<Value> {
     items.into_iter().map(|(_, v)| v).collect()
 }
 
+fn validate_single_filename(raw: &str) -> Result<String, String> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err("El nombre del archivo no puede estar vacío".to_string());
+    }
+    if name == "." || name == ".." {
+        return Err("Nombre de archivo inválido".to_string());
+    }
+    if name.contains('/') || name.contains('\\') || name.contains('\0') {
+        return Err("Usa solo el nombre del archivo (sin rutas ni '/')".to_string());
+    }
+    Ok(name.to_string())
+}
+
+pub fn create_workspace_file(workspace_dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let clean = validate_single_filename(name)?;
+    let canon_ws = std::fs::canonicalize(workspace_dir)
+        .map_err(|_| "Primero abre una carpeta de proyecto válida".to_string())?;
+    let target = canon_ws.join(&clean);
+    if target.exists() {
+        return Err(format!("Ya existe un archivo llamado '{clean}'"));
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+        .map_err(|e| format!("No se pudo crear '{clean}': {e}"))?;
+    Ok(target)
+}
+
+pub fn rename_workspace_file(
+    workspace_dir: &Path,
+    old_path: &Path,
+    new_name: &str,
+) -> Result<PathBuf, String> {
+    let clean = validate_single_filename(new_name)?;
+    let canon_ws = std::fs::canonicalize(workspace_dir)
+        .map_err(|_| "Carpeta de proyecto inválida".to_string())?;
+    let canon_old = std::fs::canonicalize(old_path)
+        .map_err(|_| "El archivo original no existe".to_string())?;
+    if !canon_old.starts_with(&canon_ws) || !canon_old.is_file() {
+        return Err("Solo se pueden renombrar archivos dentro del proyecto".to_string());
+    }
+    let parent = canon_old
+        .parent()
+        .ok_or_else(|| "Ruta padre inválida".to_string())?;
+    let target = parent.join(&clean);
+    if target == canon_old {
+        return Ok(canon_old);
+    }
+    let is_case_only = canon_old
+        .file_name()
+        .map(|f| f.to_string_lossy().eq_ignore_ascii_case(&clean))
+        .unwrap_or(false);
+    if !is_case_only && target.exists() {
+        return Err(format!("Ya existe un archivo llamado '{clean}'"));
+    }
+    std::fs::rename(&canon_old, &target)
+        .map_err(|e| format!("No se pudo renombrar a '{clean}': {e}"))?;
+    Ok(target)
+}
+
+pub fn delete_workspace_file(workspace_dir: &Path, target_path: &Path) -> Result<(), String> {
+    let canon_ws = std::fs::canonicalize(workspace_dir)
+        .map_err(|_| "Carpeta de proyecto inválida".to_string())?;
+    let canon_target = std::fs::canonicalize(target_path)
+        .map_err(|_| "El archivo no existe".to_string())?;
+    if !canon_target.starts_with(&canon_ws) || canon_target == canon_ws || !canon_target.is_file() {
+        return Err("Solo se pueden eliminar archivos dentro del proyecto".to_string());
+    }
+    std::fs::remove_file(&canon_target)
+        .map_err(|e| format!("No se pudo eliminar el archivo: {e}"))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -292,5 +367,47 @@ mod tests {
         std::fs::create_dir_all(&empty_dir).expect("create temp empty dir");
         assert!(list_workspace_files(&empty_dir).is_empty());
         let _ = std::fs::remove_dir_all(&empty_dir);
+    }
+
+    #[test]
+    fn workspace_file_create_rename_delete_and_guards() {
+        let ws = std::env::temp_dir().join(format!(
+            "pyworkbench_file_crud_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&ws);
+        std::fs::create_dir_all(&ws).unwrap();
+
+        // Reject traversal & invalid names
+        assert!(create_workspace_file(&ws, "../evil.py").is_err());
+        assert!(create_workspace_file(&ws, "sub/file.py").is_err());
+        assert!(create_workspace_file(&ws, "   ").is_err());
+
+        // Create
+        let created = create_workspace_file(&ws, "config.py").unwrap();
+        assert!(created.is_file());
+        assert!(create_workspace_file(&ws, "config.py").is_err());
+
+        // Rename
+        let renamed = rename_workspace_file(&ws, &created, "settings.py").unwrap();
+        assert!(renamed.is_file());
+        assert!(!created.exists());
+        assert!(rename_workspace_file(&ws, &renamed, "../escape.py").is_err());
+
+        // Guard against deleting files outside workspace
+        let outside = std::env::temp_dir().join(format!(
+            "pyworkbench_outside_test_{}.txt",
+            std::process::id()
+        ));
+        std::fs::write(&outside, "keep").unwrap();
+        assert!(delete_workspace_file(&ws, &outside).is_err());
+        assert!(outside.is_file());
+
+        // Delete inside workspace
+        delete_workspace_file(&ws, &renamed).unwrap();
+        assert!(!renamed.exists());
+
+        let _ = std::fs::remove_file(&outside);
+        let _ = std::fs::remove_dir_all(&ws);
     }
 }

@@ -89,4 +89,10 @@ describe("pypi helpers", () => {
       )
     ).toBeNull();
   });
+
+  it("ignores local .py workspace modules instead of suggesting PyPI install", () => {
+    const err = makeErrorResult({ error_msg: "No module named 'config'" });
+    expect(extractMissingPackage(err, ["config.py", "main.py"])).toBeNull();
+    expect(extractMissingPackage(err, ["other.py"])).toBe("config");
+  });
 });

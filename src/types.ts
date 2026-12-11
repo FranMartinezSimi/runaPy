@@ -118,7 +118,28 @@ export type ThemeId =
   | "solarized-dark"
   | "light";
 
+export type Language = "en" | "es";
+
+export type AiCliProvider =
+  | "auto"
+  | "claude"
+  | "codex"
+  | "opencode"
+  | "agy"
+  | "gemini"
+  | "ollama"
+  | "custom"
+  | "off";
+
+export interface AiCliInfo {
+  id: string;
+  label: string;
+  path: string | null;
+  available: boolean;
+}
+
 export interface AppSettings {
+  language: Language;
   theme: ThemeId;
   editorFontFamily: "JetBrains Mono" | "SF Mono" | "Fira Code";
   editorFontSize: number;
@@ -129,6 +150,10 @@ export interface AppSettings {
   sqlOutputFormat: "pandas" | "polars";
   sampleLimit: number;
   autoSaveOnRun: boolean;
+  aiProvider: AiCliProvider;
+  aiModel: string;
+  aiCustomCommand: string;
+  showTerminalAiLauncher: boolean;
 }
 
 export interface WorkspaceVar {

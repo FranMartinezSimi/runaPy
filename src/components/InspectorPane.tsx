@@ -2,6 +2,7 @@ import { Pin } from "lucide-react";
 import { AutoHeightHtmlFrame } from "./AutoHeightHtmlFrame";
 import { DocumentPreviewPane } from "./DocumentPreviewPane";
 import { getImages } from "../lib/cells";
+import { useI18n } from "../lib/i18nContext";
 import type {
   CellModel,
   ExecutionResult,
@@ -74,10 +75,13 @@ export function InspectorPane({
   onSortColumn,
   onLoadTablePage,
 }: InspectorPaneProps) {
+  const { t } = useI18n();
   const activeInspectorRes = inspectedVarOverride ?? inspectedCell?.result;
   const tableOut =
     activeInspectorRes?.kind === "table" ? activeInspectorRes : null;
   const inspectorImages = getImages(activeInspectorRes);
+  const inspNum = String(inspectedIndex).padStart(2, "0");
+  const actNum = String(activeIndex).padStart(2, "0");
 
   return (
     <section className="inspector">
@@ -87,16 +91,16 @@ export function InspectorPane({
             className={`tab-btn ${rightMode === "document" ? "active" : ""}`}
             onClick={() => onChangeRightMode("document")}
           >
-            Vista Documento
+            {t("inspector.docView")}
           </button>
           <button
             className={`tab-btn ${rightMode === "inspector" ? "active" : ""}`}
             onClick={() => onChangeRightMode("inspector")}
           >
-            Inspector{" "}
+            {t("inspector.tabName")}{" "}
             {inspectedVarOverride?.var_name
               ? `[${inspectedVarOverride.var_name}]`
-              : `[${String(inspectedIndex).padStart(2, "0")}]`}
+              : `[${inspNum}]`}
           </button>
         </div>
 
@@ -108,17 +112,17 @@ export function InspectorPane({
             >
               <Pin size={11} />
               {pinnedId
-                ? `Fijado en [${String(inspectedIndex).padStart(2, "0")}]`
-                : "Fijar"}
+                ? t("inspector.pinnedAt", { num: inspNum })
+                : t("inspector.pin")}
             </button>
             {pinnedId && pinnedId !== activeId && (
               <button className="jump-btn" onClick={onClearPin}>
-                Ver activa [{String(activeIndex).padStart(2, "0")}]
+                {t("inspector.viewActive", { num: actNum })}
               </button>
             )}
           </div>
         ) : (
-          <span className="insp-meta">Preview en vivo del informe</span>
+          <span className="insp-meta">{t("inspector.liveReportMeta")}</span>
         )}
       </div>
 
@@ -140,16 +144,17 @@ export function InspectorPane({
           {tableOut?.is_sampled && (
             <div className="sample-banner">
               <span>
-                ⚡ Modo Muestra · Mostrando{" "}
-                {(tableOut.total_rows ?? 0).toLocaleString()} de{" "}
-                {tableOut.full_row_count?.toLocaleString() ?? "?"} filas
+                {t("inspector.sampleBanner", {
+                  rows: (tableOut.total_rows ?? 0).toLocaleString(),
+                  full: tableOut.full_row_count?.toLocaleString() ?? "?",
+                })}
               </span>
               <button
                 onClick={() => {
                   if (inspectedCell) onRunFullCell(inspectedCell.id);
                 }}
               >
-                Correr completo
+                {t("inspector.runFull")}
               </button>
             </div>
           )}
@@ -157,9 +162,9 @@ export function InspectorPane({
           <div className="inspector-tabs">
             {(
               [
-                ["table", "Tabla"],
-                ["schema", "Esquema y Nulos"],
-                ["chart", `Visualización (${inspectorImages.length})`],
+                ["table", t("inspector.tabTable")],
+                ["schema", t("inspector.tabSchema")],
+                ["chart", t("inspector.tabChart", { count: inspectorImages.length })],
               ] as const
             ).map(([k, lbl]) => (
               <button
@@ -175,8 +180,9 @@ export function InspectorPane({
           <div className="inspector-content">
             {!activeInspectorRes ? (
               <div className="empty-inspector">
-                Presioná <strong>▶</strong> o <code>Cmd+Enter</code> en la
-                celda para ver el resultado en vivo.
+                {t("inspector.emptyHintBefore")} <strong>▶</strong>{" "}
+                {t("inspector.emptyHintMid")} <code>Cmd+Enter</code>{" "}
+                {t("inspector.emptyHintAfter")}
               </div>
             ) : !activeInspectorRes.ok ? (
               <pre className="error-panel">
@@ -239,7 +245,7 @@ export function InspectorPane({
                   <div key={col.name} className="schema-row">
                     <strong>{col.name}</strong>
                     <span className="th-meta">{col.dtype}</span>
-                    <span>{col.null_pct}% nulos</span>
+                    <span>{t("inspector.nullsPct", { pct: col.null_pct })}</span>
                   </div>
                 ))}
               </div>
@@ -256,7 +262,7 @@ export function InspectorPane({
                   <img
                     key={idx}
                     src={`data:image/png;base64,${b64}`}
-                    alt={`Gráfico ${idx + 1}`}
+                    alt={t("inspector.chartAlt", { idx: idx + 1 })}
                     onClick={() => onOpenLightbox(b64)}
                   />
                 ))}
@@ -270,7 +276,7 @@ export function InspectorPane({
               </div>
             ) : (
               <div className="empty-inspector">
-                Celda ejecutada sin salida tabular.
+                {t("inspector.noTabularOut")}
               </div>
             )}
           </div>
@@ -288,16 +294,18 @@ export function InspectorPane({
                   )
                 }
               >
-                ← Anterior
+                {t("inspector.prev")}
               </button>
               <div className="pag-center">
                 <span>
-                  Filas {tablePage.offset + 1}–
-                  {Math.min(
-                    tablePage.offset + tablePage.limit,
-                    tableOut.total_rows ?? 0
-                  )}{" "}
-                  de {(tableOut.total_rows ?? 0).toLocaleString()}
+                  {t("inspector.rowsRange", {
+                    from: tablePage.offset + 1,
+                    to: Math.min(
+                      tablePage.offset + tablePage.limit,
+                      tableOut.total_rows ?? 0
+                    ),
+                    total: (tableOut.total_rows ?? 0).toLocaleString(),
+                  })}
                 </span>
                 <select
                   className="rows-select"
@@ -332,7 +340,7 @@ export function InspectorPane({
                   )
                 }
               >
-                Siguiente →
+                {t("inspector.next")}
               </button>
             </div>
           )}
@@ -342,11 +350,11 @@ export function InspectorPane({
       <div className="inspector-footer">
         <span>
           {activeInspectorRes?.ok
-            ? `✓ ${activeInspectorRes.var_name || `Celda ${String(inspectedIndex).padStart(2, "0")}`} · ${activeInspectorRes.duration_ms} ms`
-            : "Listo"}
+            ? `✓ ${activeInspectorRes.var_name || t("inspector.cellLabel", { num: inspNum })} · ${activeInspectorRes.duration_ms} ms`
+            : t("inspector.ready")}
         </span>
         <span className="muted">
-          {worker.running ? `PID ${worker.pid}` : "Sin worker"}
+          {worker.running ? `PID ${worker.pid}` : t("inspector.noWorker")}
         </span>
       </div>
     </section>

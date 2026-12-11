@@ -7,6 +7,7 @@ import {
   Settings,
   TerminalSquare,
 } from "lucide-react";
+import { useI18n } from "../lib/i18nContext";
 import type { RailTab } from "../types";
 
 interface IconRailProps {
@@ -30,19 +31,21 @@ export function IconRail({
   onRefreshConnections,
   onToggleTerminal,
 }: IconRailProps) {
+  const { t } = useI18n();
+
   return (
     <aside className="icon-rail">
       <div className="rail-group">
         <button
           className={`rail-btn ${drawerOpen && railTab === "outline" ? "active" : ""}`}
-          title="Índice (Cmd+B)"
+          title={t("rail.outline")}
           onClick={() => onToggleRailTab("outline")}
         >
           <ListTree size={17} />
         </button>
         <button
           className={`rail-btn ${drawerOpen && railTab === "files" ? "active" : ""}`}
-          title="Archivos por tipo (Cmd+B)"
+          title={t("rail.files")}
           onClick={() => {
             onToggleRailTab("files");
             onRefreshFiles();
@@ -52,7 +55,7 @@ export function IconRail({
         </button>
         <button
           className={`rail-btn ${drawerOpen && railTab === "vars" ? "active" : ""}`}
-          title="Variables en RAM"
+          title={t("rail.vars")}
           onClick={() => {
             onToggleRailTab("vars");
             onRefreshVars();
@@ -62,7 +65,7 @@ export function IconRail({
         </button>
         <button
           className={`rail-btn ${drawerOpen && railTab === "connections" ? "active" : ""}`}
-          title="Conexiones DB (SQLite / Postgres / MySQL)"
+          title={t("rail.connections")}
           onClick={() => {
             onToggleRailTab("connections");
             onRefreshConnections();
@@ -74,21 +77,21 @@ export function IconRail({
       <div className="rail-group">
         <button
           className={`rail-btn ${terminalOpen ? "active" : ""}`}
-          title="Terminal integrada (Ctrl+`)"
+          title={t("rail.terminal")}
           onClick={onToggleTerminal}
         >
           <TerminalSquare size={17} />
         </button>
         <button
           className={`rail-btn ${drawerOpen && railTab === "packages" ? "active" : ""}`}
-          title="Librerías (uv · PyPI)"
+          title={t("rail.packages")}
           onClick={() => onToggleRailTab("packages")}
         >
           <Package size={17} />
         </button>
         <button
           className={`rail-btn profile-btn ${drawerOpen && railTab === "settings" ? "active" : ""}`}
-          title="Configuración y Entornos"
+          title={t("rail.settings")}
           onClick={() => onToggleRailTab("settings")}
         >
           <Settings size={16} />

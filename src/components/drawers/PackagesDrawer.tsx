@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Check, Plus, Search } from "lucide-react";
+import { useI18n } from "../../lib/i18nContext";
 import { searchPypiCatalog } from "../../lib/pypiCatalog";
 
 interface PackagesDrawerProps {
@@ -13,6 +14,7 @@ export function PackagesDrawer({
   pkgBusy,
   onInstallPackage,
 }: PackagesDrawerProps) {
+  const { t } = useI18n();
   const [pkgQuery, setPkgQuery] = useState("");
   const [pkgMsg, setPkgMsg] = useState<string | null>(null);
 
@@ -35,7 +37,6 @@ export function PackagesDrawer({
   const handleEnter = () => {
     const trimmed = pkgQuery.trim();
     if (!trimmed) return;
-    // If query matches an exact alias (e.g. "sklearn"), install the canonical PyPI package
     const exactAlias = suggestions.find(
       (s) =>
         s.name.toLowerCase() === trimmed.toLowerCase() ||
@@ -46,14 +47,14 @@ export function PackagesDrawer({
 
   return (
     <div className="drawer-body">
-      <div className="drawer-title">LIBRERÍAS (UV · PYPI)</div>
+      <div className="drawer-title">{t("pkg.title")}</div>
       <div className="pkg-search">
         <Search size={13} />
         <input
           value={pkgQuery}
           onChange={(e) => setPkgQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleEnter()}
-          placeholder="Buscar: sklearn, xgboost, excel..."
+          placeholder={t("pkg.searchPlaceholder")}
         />
       </div>
       {pkgQuery.trim() && (
@@ -62,19 +63,22 @@ export function PackagesDrawer({
           disabled={!pkgQuery.trim() || !!pkgBusy}
           onClick={handleEnter}
         >
-          {pkgBusy ? `Instalando ${pkgBusy}...` : `+ Instalar "${pkgQuery.trim()}" con uv`}
+          {pkgBusy
+            ? t("pkg.installing", { pkg: pkgBusy })
+            : t("pkg.installBtn", { pkg: pkgQuery.trim() })}
         </button>
       )}
       {pkgMsg && <div className="pkg-msg">{pkgMsg}</div>}
 
       <div className="drawer-section">
         <div className="section-head">
-          {pkgQuery.trim() ? "SUGERENCIAS PYPI" : "POPULARES DATA SCIENCE"}
+          {pkgQuery.trim() ? t("pkg.suggestions") : t("pkg.popular")}
         </div>
         <div className="pkg-suggest-list">
           {suggestions.length === 0 ? (
             <div className="empty-hint">
-              Presioná Enter para instalar <code>{pkgQuery.trim()}</code> directo desde PyPI.
+              {t("pkg.enterHintBefore")} <code>{pkgQuery.trim()}</code>{" "}
+              {t("pkg.enterHintAfter")}
             </div>
           ) : (
             suggestions.map((s) => (
@@ -105,11 +109,13 @@ export function PackagesDrawer({
       </div>
 
       <div className="drawer-section">
-        <div className="section-head">DEPENDENCIAS ({dependencies.length})</div>
+        <div className="section-head">
+          {t("pkg.deps", { count: dependencies.length })}
+        </div>
         {dependencies.map((p) => (
           <div key={p} className="drawer-item">
             <div className="item-name">{p}</div>
-            <div className="item-sub">uv · activo</div>
+            <div className="item-sub">{t("pkg.activeSub")}</div>
           </div>
         ))}
       </div>

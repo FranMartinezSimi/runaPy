@@ -3,6 +3,7 @@
 import ast
 import contextlib
 import gc
+import importlib
 import io
 import os
 import sys
@@ -14,6 +15,7 @@ import duckdb
 import matplotlib.pyplot as plt
 import pandas as pd
 
+from .ai_context import build_ai_context
 from .completion import complete_code
 from .hover import hover_code
 from .lint import format_code, lint_code
@@ -42,6 +44,26 @@ class WorkerEngine:
         if pl is not None:
             self.namespace["pl"] = pl
         self.sql = SqlSession()
+        self._last_error: dict[str, str] | None = None
+        self._active_sys_path_dir: str | None = None
+        self._ensure_cwd_in_sys_path()
+
+    def _ensure_cwd_in_sys_path(self) -> None:
+        """Ensure os.getcwd() is at sys.path[0] so local .py modules import seamlessly."""
+        cwd = os.getcwd()
+        if self._active_sys_path_dir and self._active_sys_path_dir != cwd:
+            try:
+                sys.path.remove(self._active_sys_path_dir)
+            except ValueError:
+                pass
+        if not sys.path or sys.path[0] != cwd:
+            try:
+                sys.path.remove(cwd)
+            except ValueError:
+                pass
+            sys.path.insert(0, cwd)
+        self._active_sys_path_dir = cwd
+        importlib.invalidate_caches()
 
     @property
     def conn(self):
@@ -99,6 +121,7 @@ class WorkerEngine:
         tb_str: str | None = None
 
         try:
+            self._ensure_cwd_in_sys_path()
             transformed = self._preprocess_jupyter_magics(code)
             self.namespace["__runa_shell__"] = self._run_shell_magic
             tree = ast.parse(transformed, filename="<cell>", mode="exec")
@@ -146,10 +169,17 @@ class WorkerEngine:
         }
 
         if error_type is not None:
+            self._last_error = {
+                "error_type": error_type,
+                "error_msg": error_msg or "",
+                "traceback": tb_str or "",
+            }
             res["error_type"] = error_type
             res["error_msg"] = error_msg
             res["traceback"] = tb_str
             return res
+
+        self._last_error = None
 
         if images:
             res["images_png_base64"] = images
@@ -238,6 +268,7 @@ class WorkerEngine:
         path = params.get("path", "")
         if path and os.path.isdir(path):
             os.chdir(path)
+        self._ensure_cwd_in_sys_path()
         return {"ok": True, "cwd": os.getcwd()}
 
     def attach_db(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -258,7 +289,13 @@ class WorkerEngine:
     def lint(self, params: dict[str, Any]) -> dict[str, Any]:
         code = params.get("code", "")
         strict = bool(params.get("strict", False))
-        return lint_code(code, self.namespace, strict=strict)
+        known_symbols = params.get("known_symbols") or []
+        return lint_code(
+            code,
+            self.namespace,
+            strict=strict,
+            known_symbols=known_symbols,
+        )
 
     def hover(self, params: dict[str, Any]) -> dict[str, Any]:
         code = params.get("code", "")
@@ -270,11 +307,15 @@ class WorkerEngine:
         code = params.get("code", "")
         return format_code(code)
 
+    def ai_context(self) -> dict[str, Any]:
+        return build_ai_context(self.namespace, self.sql, self._last_error)
+
     def reset(self) -> dict[str, Any]:
         self.namespace.clear()
         self.namespace = {"pd": pd, "duckdb": duckdb, "plt": plt}
         if pl is not None:
             self.namespace["pl"] = pl
+        self._last_error = None
         self.sql.reset()
         plt.close("all")
         gc.collect()
@@ -307,6 +348,8 @@ class WorkerEngine:
                 res = self.hover(params)
             elif method == "format_python":
                 res = self.format_python(params)
+            elif method == "ai_context":
+                res = self.ai_context()
             elif method == "set_cwd":
                 res = self.set_cwd(params)
             elif method == "attach_db":

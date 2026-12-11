@@ -1,4 +1,5 @@
 import { FileCode, Plus, X } from "lucide-react";
+import { useI18n } from "../lib/i18nContext";
 import type { DocumentTab } from "../types";
 
 interface TabBarProps {
@@ -16,10 +17,11 @@ export function TabBar({
   onCloseTab,
   onNewTab,
 }: TabBarProps) {
+  const { t } = useI18n();
   if (tabs.length === 0) return null;
 
   return (
-    <div className="tabbar" role="tablist" aria-label="Hojas abiertas">
+    <div className="tabbar" role="tablist" aria-label={t("tabs.openTabs")}>
       <div className="tabbar-scroll">
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
@@ -32,7 +34,6 @@ export function TabBar({
               title={tab.docPath ?? tab.title}
               onClick={() => onSelectTab(tab.id)}
               onMouseDown={(e) => {
-                // Middle click closes tab
                 if (e.button === 1) {
                   e.preventDefault();
                   onCloseTab(tab.id);
@@ -46,8 +47,8 @@ export function TabBar({
               </span>
               <button
                 className="tab-close"
-                title="Cerrar hoja (Cmd+W)"
-                aria-label={`Cerrar ${tab.title}`}
+                title={t("tabs.closeTab")}
+                aria-label={t("tabs.closeTabNamed", { title: tab.title })}
                 onClick={(e) => {
                   e.stopPropagation();
                   onCloseTab(tab.id);
@@ -61,8 +62,8 @@ export function TabBar({
       </div>
       <button
         className="tab-add"
-        title="Nueva hoja (Cmd+N)"
-        aria-label="Nueva hoja"
+        title={t("tabs.newTab")}
+        aria-label={t("tabs.newTabLabel")}
         onClick={onNewTab}
       >
         <Plus size={13} />

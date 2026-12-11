@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { translate } from "../lib/i18n";
 import { loadSettings } from "../lib/settings";
 import type {
   EnvPromptState,
+  Language,
   PythonVersionOption,
   WorkerStatus,
 } from "../types";
 
 interface UseWorkerLifecycleOptions {
+  language: Language;
   isRunningAny: boolean;
   workspaceDir: string;
   showToast: (msg: string) => void;
@@ -17,6 +20,7 @@ interface UseWorkerLifecycleOptions {
 }
 
 export function useWorkerLifecycle({
+  language,
   isRunningAny,
   workspaceDir,
   showToast,
@@ -80,12 +84,12 @@ export function useWorkerLifecycle({
 
   const handleInitProjectEnv = async (pyVer?: PythonVersionOption) => {
     if (!workspaceDir) {
-      showToast("Abrí primero una carpeta de proyecto");
+      showToast(translate(language, "toast.openFolderFirst"));
       return;
     }
     const chosenVer = pyVer ?? envPyVersion;
     setEnvBusy(true);
-    showToast(`Creando .venv (Python ${chosenVer}) con uv...`);
+    showToast(translate(language, "toast.creatingVenv", { ver: chosenVer }));
     try {
       const st = await invoke<WorkerStatus>("init_project_env", {
         pythonVersion: chosenVer,
@@ -94,10 +98,13 @@ export function useWorkerLifecycle({
       setEnvPrompt(null);
       await refreshFiles();
       showToast(
-        `Entorno Python ${chosenVer} listo en ${workspaceDir.split("/").pop()}/.venv`
+        translate(language, "toast.venvReady", {
+          ver: chosenVer,
+          dir: workspaceDir.split("/").pop() ?? workspaceDir,
+        })
       );
     } catch (err) {
-      showToast(`Error creando entorno: ${String(err)}`);
+      showToast(translate(language, "toast.venvError", { err: String(err) }));
     } finally {
       setEnvBusy(false);
     }
@@ -105,14 +112,16 @@ export function useWorkerLifecycle({
 
   const handleBootstrapExistingVenv = async () => {
     setEnvBusy(true);
-    showToast("Instalando librerías base del motor en tu .venv existente...");
+    showToast(translate(language, "toast.bootstrappingVenv"));
     try {
       const st = await invoke<WorkerStatus>("bootstrap_existing_venv");
       setWorker(st);
       setEnvPrompt(null);
-      showToast("Tu entorno existente quedó listo y activo");
+      showToast(translate(language, "toast.venvBootstrapped"));
     } catch (err) {
-      showToast(`Error preparando .venv existente: ${String(err)}`);
+      showToast(
+        translate(language, "toast.venvBootstrapError", { err: String(err) })
+      );
     } finally {
       setEnvBusy(false);
     }
@@ -124,9 +133,9 @@ export function useWorkerLifecycle({
       const st = await invoke<WorkerStatus>("use_base_env");
       setWorker(st);
       setEnvPrompt(null);
-      showToast("Usando entorno por defecto (Base)");
+      showToast(translate(language, "toast.usingBase"));
     } catch (err) {
-      showToast(`Error cambiando a entorno Base: ${String(err)}`);
+      showToast(translate(language, "toast.baseError", { err: String(err) }));
     } finally {
       setEnvBusy(false);
     }
@@ -134,7 +143,7 @@ export function useWorkerLifecycle({
 
   const handleSwitchPythonVersion = async (pyVer: PythonVersionOption) => {
     setSwitchingPy(pyVer);
-    showToast(`Cambiando entorno activo a Python ${pyVer} con uv...`);
+    showToast(translate(language, "toast.switchingPy", { ver: pyVer }));
     try {
       const st = await invoke<WorkerStatus>("switch_python_version", {
         pythonVersion: pyVer,
@@ -143,9 +152,18 @@ export function useWorkerLifecycle({
       onResetSessionState(false);
       setPeakRssMb(0);
       markExecutableCellsStale();
-      showToast(`Entorno actualizado a Python ${st.python_version ?? pyVer}`);
+      showToast(
+        translate(language, "toast.pyUpdated", {
+          ver: st.python_version ?? pyVer,
+        })
+      );
     } catch (err) {
-      showToast(`Error cambiando a Python ${pyVer}: ${String(err)}`);
+      showToast(
+        translate(language, "toast.pySwitchError", {
+          ver: pyVer,
+          err: String(err),
+        })
+      );
     } finally {
       setSwitchingPy(null);
     }
@@ -156,7 +174,7 @@ export function useWorkerLifecycle({
     onResetSessionState(false);
     setPeakRssMb(0);
     markExecutableCellsStale();
-    showToast("Memoria RAM del worker liberada");
+    showToast(translate(language, "toast.ramFreed"));
   };
 
   const handleForceKillWorker = async () => {
@@ -164,7 +182,7 @@ export function useWorkerLifecycle({
     setWorker(st);
     onResetSessionState(false);
     setPeakRssMb(0);
-    showToast("Worker reiniciado con SIGKILL");
+    showToast(translate(language, "toast.workerSigkill"));
   };
 
   const handleRestartWorker = () => {

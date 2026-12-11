@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { AutoHeightHtmlFrame } from "./AutoHeightHtmlFrame";
 import { MarkdownView } from "./MarkdownView";
 import { getImages } from "../lib/cells";
+import { useI18n } from "../lib/i18nContext";
 import { extractMissingPackage } from "../lib/pypi";
 import type { CellModel } from "../types";
 
@@ -30,6 +31,8 @@ export function DocumentPreviewPane({
   onQuickInstall,
   onOpenLightbox,
 }: DocumentPreviewPaneProps) {
+  const { t } = useI18n();
+
   useEffect(() => {
     if (!activeId) return;
     const el = document.getElementById(`preview-${activeId}`);
@@ -74,8 +77,10 @@ export function DocumentPreviewPane({
               <div className="preview-actions">
                 {res?.is_sampled && (
                   <span className="preview-sample-tag">
-                    Muestra {res.total_rows?.toLocaleString()} /{" "}
-                    {res.full_row_count?.toLocaleString()}
+                    {t("preview.sampleTag", {
+                      rows: res.total_rows?.toLocaleString() ?? "0",
+                      full: res.full_row_count?.toLocaleString() ?? "?",
+                    })}
                   </span>
                 )}
                 {res?.kind === "table" && (
@@ -89,11 +94,11 @@ export function DocumentPreviewPane({
                           Number(e.target.value) as 10 | 20 | 30
                         )
                       }
-                      title="Cantidad de filas visibles"
+                      title={t("preview.rowsSelectTitle")}
                     >
-                      <option value={10}>10 filas</option>
-                      <option value={20}>20 filas</option>
-                      <option value={30}>30 filas</option>
+                      <option value={10}>{t("preview.rowsOption", { n: 10 })}</option>
+                      <option value={20}>{t("preview.rowsOption", { n: 20 })}</option>
+                      <option value={30}>{t("preview.rowsOption", { n: 30 })}</option>
                     </select>
                     <button
                       className="preview-expand"
@@ -102,7 +107,7 @@ export function DocumentPreviewPane({
                         onInspectCellTable(cell.id);
                       }}
                     >
-                      Inspeccionar ↗
+                      {t("preview.inspect")}
                     </button>
                   </>
                 )}
@@ -111,21 +116,23 @@ export function DocumentPreviewPane({
 
             {!res ? (
               <div className="preview-pending">
-                <span>Pendiente de ejecución</span>
+                <span>{t("preview.pending")}</span>
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     onRunCell(cell.id);
                   }}
                 >
-                  ▶ Ejecutar hasta aquí
+                  {t("preview.runUpToHere")}
                 </button>
               </div>
             ) : !res.ok ? (
               <div className="preview-err-note">
                 <span>
-                  ✕ Error en celda {num} ({res.error_type}) — revisá la consola
-                  en el bloque izquierdo.
+                  {t("preview.errorNote", {
+                    num,
+                    type: res.error_type ?? "Error",
+                  })}
                 </span>
                 {(() => {
                   const missingPkg = extractMissingPackage(res);
@@ -140,8 +147,8 @@ export function DocumentPreviewPane({
                       }}
                     >
                       {pkgBusy === missingPkg
-                        ? `Instalando ${missingPkg}...`
-                        : `+ Instalar ${missingPkg} y re-ejecutar`}
+                        ? t("cells.installingPkg", { pkg: missingPkg })
+                        : t("cells.installAndRerun", { pkg: missingPkg })}
                     </button>
                   );
                 })()}
@@ -154,8 +161,8 @@ export function DocumentPreviewPane({
                       <img
                         key={iIdx}
                         src={`data:image/png;base64,${b64}`}
-                        alt={`Gráfico ${num}-${iIdx + 1}`}
-                        title="Clic para ampliar"
+                        alt={t("preview.chartAlt", { num, idx: iIdx + 1 })}
+                        title={t("preview.clickZoom")}
                         onClick={(e) => {
                           e.stopPropagation();
                           onOpenLightbox(b64);
@@ -207,9 +214,10 @@ export function DocumentPreviewPane({
                     </div>
                     {(res.total_rows ?? 0) > previewRowLimit && (
                       <div className="preview-more">
-                        Mostrando {previewRowLimit} de{" "}
-                        {res.total_rows?.toLocaleString()} filas · Tocá
-                        Inspeccionar para paginar y ordenar
+                        {t("preview.showingMore", {
+                          limit: previewRowLimit,
+                          total: res.total_rows?.toLocaleString() ?? "0",
+                        })}
                       </div>
                     )}
                   </div>
@@ -224,7 +232,7 @@ export function DocumentPreviewPane({
 
                 {res.kind === "empty" && imgs.length === 0 && (
                   <div className="preview-muted">
-                    Ejecutada sin salida visual ({res.duration_ms} ms)
+                    {t("preview.noVisualOut", { ms: res.duration_ms })}
                   </div>
                 )}
               </>

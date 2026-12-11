@@ -21,19 +21,38 @@ class TestRuffLinting:
         res = engine.lint({"code": code, "strict": False})
         assert res["diagnostics"] == []
 
-    def test_live_namespace_vars_not_flagged_in_normal_mode_but_flagged_in_strict(self, engine):
+    def test_live_namespace_and_prior_cell_symbols_not_flagged_even_in_strict(self, engine):
         engine.run_python({"code": "modelo = 42"})
-        # Normal notebook mode: `modelo` exists in RAM -> no F821
+        # Live RAM var is valid in both normal and strict notebook modes
         normal = engine.lint({"code": "print(modelo)", "strict": False})
         assert normal["diagnostics"] == []
-
-        # Typo `modeloo` does NOT exist in RAM -> flagged as F821 error
-        typo = engine.lint({"code": "print(modeloo)", "strict": False})
-        assert any(d["code"] == "F821" and d["severity"] == "error" for d in typo["diagnostics"])
-
-        # Strict mode: flags F821 even for runtime vars + enforces B/SIM/UP rules
         strict = engine.lint({"code": "print(modelo)", "strict": True})
-        assert any(d["code"] == "F821" for d in strict["diagnostics"])
+        assert strict["diagnostics"] == []
+
+        # Symbol defined in a prior unexecuted cell (`known_symbols`) is not flagged
+        prior = engine.lint(
+            {
+                "code": "df = get_data_from_dataset(PATH)\ndf.head()",
+                "strict": True,
+                "known_symbols": ["get_data_from_dataset", "PATH"],
+            }
+        )
+        assert prior["diagnostics"] == []
+
+        # Unused notebook imports (F401) and missing EOF newline (W292) are not flagged
+        imports_cell = (
+            "import pandas as pd\n"
+            "from config import RANDOM_STATE, get_data_from_dataset, setup_environment\n"
+            "setup_environment(RANDOM_STATE)"
+        )
+        res_imports = engine.lint({"code": imports_cell, "strict": True})
+        assert res_imports["diagnostics"] == []
+
+        # Real typo `modeloo` is STILL flagged as F821 error in both modes
+        typo_normal = engine.lint({"code": "print(modeloo)", "strict": False})
+        assert any(d["code"] == "F821" and d["severity"] == "error" for d in typo_normal["diagnostics"])
+        typo_strict = engine.lint({"code": "print(modeloo)", "strict": True})
+        assert any(d["code"] == "F821" and d["severity"] == "error" for d in typo_strict["diagnostics"])
 
     def test_strict_mode_catches_bugbear_and_simplify(self, engine):
         # B006: mutable default argument
