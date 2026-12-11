@@ -1,10 +1,15 @@
-name: Release (macOS & Linux)
+name: Release (macOS, Linux & Windows)
 
 on:
   push:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.1; leave empty to use tauri.conf.json version)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -24,7 +29,11 @@ jobs:
             args: --target x86_64-apple-darwin
           - label: Linux (x86_64 AppImage + deb)
             platform: ubuntu-22.04
-            args: ""
+            args: --bundles appimage,deb
+          # Uncomment once the Windows branch (Named Pipes / MSVC worker support) is merged:
+          # - label: Windows (x64 MSI + NSIS)
+          #   platform: windows-latest
+          #   args: --bundles msi,nsis
 
     runs-on: ${{ matrix.platform }}
 
@@ -32,16 +41,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Linux WebKitGTK & Tauri build deps
+      - name: Install Linux WebKitGTK, GTK & AppImage build deps
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
-            libssl-dev
+            libssl-dev \
+            libfuse2 \
+            squashfs-tools
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -71,18 +83,19 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPIMAGE_EXTRACT_AND_RUN: 1
         with:
-          tagName: v__VERSION__
+          tagName: ${{ inputs.tag != '' && inputs.tag || 'v__VERSION__' }}
           releaseName: "Runa v__VERSION__"
           releaseBody: |
             ## Runa — Python · DuckDB SQL · Markdown
 
-            Descargá el instalador correspondiente a tu sistema operativo:
-            - **macOS (Apple Silicon M1/M2/M3/M4):** `Runa_*_aarch64.dmg`
+            Download the installer for your operating system:
+            - **macOS (Apple Silicon M1–M4):** `Runa_*_aarch64.dmg`
             - **macOS (Intel):** `Runa_*_x64.dmg`
-            - **Linux (x86_64):** `.AppImage` o `.deb`
+            - **Linux (x86_64):** `.AppImage` or `.deb`
 
-            > **Requisito único:** tener [`uv`](https://docs.astral.sh/uv/) instalado en el sistema (`curl -LsSf https://astral.sh/uv/install.sh | sh`).
+            > **Single prerequisite:** [`uv`](https://docs.astral.sh/uv/) installed on your system (`curl -LsSf https://astral.sh/uv/install.sh | sh`).
           releaseDraft: true
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ matrix.args }}
