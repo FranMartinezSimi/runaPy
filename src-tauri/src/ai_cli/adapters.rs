@@ -189,14 +189,14 @@ pub fn resolve_provider<'a>(
             .iter()
             .find(|c| c.available)
             .ok_or_else(|| {
-                "No se detectó ningún CLI de IA (claude, codex, gemini, opencode u ollama) en PATH"
+                "No AI CLI detected (claude, codex, opencode, agy, gemini, or ollama) in PATH"
                     .to_string()
             })
     } else {
         detected
             .iter()
             .find(|c| c.id == requested && c.available)
-            .ok_or_else(|| format!("El CLI '{requested}' no está instalado o no aparece en PATH"))
+            .ok_or_else(|| format!("CLI '{requested}' is not installed or not in PATH"))
     }
 }
 
@@ -243,13 +243,13 @@ pub fn split_command_args(raw: &str) -> Result<Vec<String>, String> {
     }
 
     if in_single || in_double {
-        return Err("Comillas sin cerrar en el comando CLI personalizado".to_string());
+        return Err("Unclosed quote in custom CLI command".to_string());
     }
     if has_token {
         args.push(current);
     }
     if args.is_empty() {
-        return Err("Escribe un comando CLI personalizado en Configuración".to_string());
+        return Err("Enter a custom CLI command in Settings".to_string());
     }
     Ok(args)
 }
@@ -260,10 +260,10 @@ pub(crate) fn resolve_binary_token(token: &str, path_env: &str) -> Result<String
         if p.is_file() {
             return Ok(token.to_string());
         }
-        return Err(format!("No se encontró el binario '{token}'"));
+        return Err(format!("Binary '{token}' not found"));
     }
     find_binary_in_path(token, path_env)
-        .ok_or_else(|| format!("Comando '{token}' no encontrado en PATH"))
+        .ok_or_else(|| format!("Command '{token}' not found in PATH"))
 }
 
 pub(crate) fn build_provider_args(
@@ -360,7 +360,7 @@ pub(crate) fn build_provider_args(
             args.extend(custom_args.iter().map(OsString::from));
         }
         other => {
-            return Err(format!("Proveedor IA no soportado: {other}"));
+            return Err(format!("Unsupported AI provider: {other}"));
         }
     }
 
@@ -373,7 +373,7 @@ pub async fn test_ai_cli(
     custom_command: Option<&str>,
 ) -> Result<String, String> {
     if provider == "off" {
-        return Err("Sugerencia bajo demanda está desactivada".to_string());
+        return Err("On-demand suggestions are disabled".to_string());
     }
     let path_env = get_resolved_path();
     let (label, bin_path) = if provider == "custom" {
@@ -387,7 +387,7 @@ pub async fn test_ai_cli(
         let bin = chosen
             .path
             .clone()
-            .ok_or_else(|| format!("CLI '{}' no encontrado en PATH", chosen.id))?;
+            .ok_or_else(|| format!("CLI '{}' not found in PATH", chosen.id))?;
         (chosen.id.clone(), bin)
     };
 
@@ -405,8 +405,8 @@ pub async fn test_ai_cli(
 
     let output = tokio::time::timeout(Duration::from_secs(6), test_cmd.output())
         .await
-        .map_err(|_| format!("Tiempo agotado verificando '{label}'"))?
-        .map_err(|e| format!("No se pudo ejecutar '{label}': {e}"))?;
+        .map_err(|_| format!("Timed out verifying '{label}'"))?
+        .map_err(|e| format!("Failed to execute '{label}': {e}"))?;
 
     let ver_line = String::from_utf8_lossy(&output.stdout)
         .lines()
@@ -419,9 +419,9 @@ pub async fn test_ai_cli(
         .collect::<String>();
 
     if ver_line.is_empty() {
-        Ok(format!("✓ {label} listo ({bin_path})"))
+        Ok(format!("✓ {label} ready ({bin_path})"))
     } else {
-        Ok(format!("✓ {label} listo · {ver_line}"))
+        Ok(format!("✓ {label} ready · {ver_line}"))
     }
 }
 

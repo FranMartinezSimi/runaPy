@@ -133,7 +133,7 @@ def run_shell_magic(raw_cmd: str, uv_resolver=resolve_uv) -> None:
             else:
                 print(proc.stderr.rstrip(), file=sys.stderr)
         if proc.returncode != 0:
-            raise RuntimeError(f"Error ejecutando `{cmd}` (exit {proc.returncode})")
+            raise RuntimeError(f"Command `{cmd}` failed (exit {proc.returncode})")
         importlib.invalidate_caches()
         return
 
@@ -155,4 +155,4 @@ def run_shell_magic(raw_cmd: str, uv_resolver=resolve_uv) -> None:
     if proc.stderr:
         print(proc.stderr.rstrip(), file=sys.stderr)
     if proc.returncode != 0:
-        raise RuntimeError(f"Comando `{cmd}` falló (exit {proc.returncode})")
+        raise RuntimeError(f"Command `{cmd}` failed (exit {proc.returncode})")

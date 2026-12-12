@@ -52,9 +52,9 @@ export const DUCKDB_COMPLETIONS: Completion[] = [
   { label: "REPLACE", type: "keyword", detail: "SELECT * REPLACE (...)" },
   { label: "PIVOT", type: "keyword", detail: "DuckDB" },
   { label: "UNPIVOT", type: "keyword", detail: "DuckDB" },
-  { label: "COPY", type: "keyword", detail: "Exportar Parquet/CSV" },
-  { label: "INSTALL", type: "keyword", detail: "Extensión DuckDB" },
-  { label: "LOAD", type: "keyword", detail: "Cargar extensión" },
+  { label: "COPY", type: "keyword", detail: "Export Parquet/CSV" },
+  { label: "INSTALL", type: "keyword", detail: "DuckDB extension" },
+  { label: "LOAD", type: "keyword", detail: "Load extension" },
   { label: "read_csv", type: "function", detail: "read_csv('file.csv')" },
   { label: "read_parquet", type: "function", detail: "read_parquet('file.parquet')" },
   { label: "read_xlsx", type: "function", detail: "read_xlsx('file.xlsx')" },
@@ -65,7 +65,7 @@ export const DUCKDB_COMPLETIONS: Completion[] = [
   { label: "nullif", type: "function", detail: "nullif(a, 0)" },
   { label: "string_agg", type: "function", detail: "string_agg(col, ', ')" },
   { label: "regexp_matches", type: "function", detail: "regexp_matches(s, pat)" },
-  { label: "quantile_cont", type: "function", detail: "Mediana / percentiles" },
+  { label: "quantile_cont", type: "function", detail: "Median / percentiles" },
 ];
 
 export const DATA_FILE_EXT_RE = /\.(csv|parquet|xlsx|xls|json|tsv|duckdb|db|sqlite)$/i;

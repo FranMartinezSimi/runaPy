@@ -14,7 +14,7 @@ const sampleCells: CellModel[] = [
 
 describe("tabs pure helpers", () => {
   it("derives clean tab titles from paths or null", () => {
-    expect(tabTitleFromPath(null)).toBe("sin_titulo.py");
+    expect(tabTitleFromPath(null)).toBe("untitled.py");
     expect(tabTitleFromPath("/Users/fran/proyecto/clase_05.py")).toBe("clase_05.py");
   });
 

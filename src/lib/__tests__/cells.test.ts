@@ -95,7 +95,7 @@ describe("cells helpers", () => {
     expect(sql).toMatchObject({
       id: "s1",
       cell_type: "sql",
-      out_var: "tabla_4",
+      out_var: "table_4",
       content: "SELECT 1",
       status: "stale",
       editingMd: false,

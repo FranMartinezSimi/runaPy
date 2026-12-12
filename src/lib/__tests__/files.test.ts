@@ -59,8 +59,8 @@ describe("files helpers", () => {
     const groups = groupWorkspaceFiles(files);
     expect(groups.map((g) => ({ category: g.category, label: g.label }))).toEqual([
       { category: "dataset", label: "DATASETS" },
-      { category: "document", label: "DOCUMENTOS" },
-      { category: "export", label: "EXPORTADOS" },
+      { category: "document", label: "DOCUMENTS" },
+      { category: "export", label: "EXPORTS" },
     ]);
     expect(groups[0].files.map((f) => f.name)).toEqual([
       "2_ventas.csv",

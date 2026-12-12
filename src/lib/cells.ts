@@ -54,11 +54,11 @@ export function createEmptyCell(
   return {
     id,
     cell_type: cellType,
-    out_var: cellType === "sql" ? (options.outVar ?? `tabla_${nextNumber}`) : undefined,
+    out_var: cellType === "sql" ? (options.outVar ?? `table_${nextNumber}`) : undefined,
     content:
       options.initialContent ??
       (cellType === "md"
-        ? "## Nueva sección\nNotas del análisis."
+        ? "## New Section\nAnalysis notes."
         : cellType === "sql"
           ? "SELECT 1"
           : ""),
@@ -72,7 +72,7 @@ export function createBlankDocumentCells(): CellModel[] {
     {
       id: "c1",
       cell_type: "md",
-      content: "# Nuevo análisis\nDescripción del objetivo.",
+      content: "# New Analysis\nDescribe your goal.",
       status: "fresh",
       editingMd: false,
     },

@@ -16,8 +16,8 @@ export const FILE_GROUP_ORDER: readonly FileGroupCategory[] = [
 
 export const FILE_GROUP_LABELS: Record<FileGroupCategory, string> = {
   dataset: "DATASETS",
-  document: "DOCUMENTOS",
-  export: "EXPORTADOS",
+  document: "DOCUMENTS",
+  export: "EXPORTS",
 };
 
 export function compareFileNamesNatural(a: string, b: string): number {

@@ -75,7 +75,7 @@ impl AiCliManager {
 
     pub async fn suggest(&self, app: AppHandle, req: AiSuggestRequest) -> Result<(), String> {
         if req.provider == "off" {
-            return Err("Sugerencias IA desactivadas en Configuración".to_string());
+            return Err("AI suggestions are disabled in Settings".to_string());
         }
 
         let full_path_env = get_resolved_path();
@@ -90,7 +90,7 @@ impl AiCliManager {
             let bin = chosen
                 .path
                 .clone()
-                .ok_or_else(|| format!("CLI '{}' no encontrado en PATH", chosen.id))?;
+                .ok_or_else(|| format!("CLI '{}' not found in PATH", chosen.id))?;
             (chosen.id.clone(), bin, Vec::new())
         };
 
@@ -138,7 +138,7 @@ impl AiCliManager {
 
         let mut child = cmd.spawn().map_err(|e| {
             let _ = std::fs::remove_dir_all(&temp_dir);
-            format!("No se pudo lanzar {chosen_id}: {e}")
+            format!("Failed to launch {chosen_id}: {e}")
         })?;
 
         let pgid = child.id().map(|p| p as i32).unwrap_or(0);
@@ -265,14 +265,14 @@ impl AiCliManager {
                         false,
                         String::new(),
                         Some(format!(
-                            "Tiempo agotado ({AI_TIMEOUT_SECS}s) esperando a {provider_id}"
+                            "Timed out ({AI_TIMEOUT_SECS}s) waiting for {provider_id}"
                         )),
                     )
                 }
                 Ok(Err(e)) => (
                     false,
                     String::new(),
-                    Some(format!("Error ejecutando {provider_id}: {e}")),
+                    Some(format!("Error running {provider_id}: {e}")),
                 ),
                 Ok(Ok(status)) => {
                     // Bound pipe joins so background grandchildren holding FDs can never deadlock ai-done
@@ -317,14 +317,14 @@ impl AiCliManager {
                         (
                             false,
                             String::new(),
-                            Some("Sin sugerencia para esta posición".to_string()),
+                            Some("No suggestion for this position".to_string()),
                         )
                     } else {
                         let snippet = raw_err
                             .lines()
                             .rev()
                             .find(|l| !l.trim().is_empty())
-                            .unwrap_or("El CLI devolvió un error (verifica login en Terminal)")
+                            .unwrap_or("CLI returned an error (check login in Terminal)")
                             .trim()
                             .chars()
                             .take(180)
@@ -382,7 +382,7 @@ fn kill_process_group(pgid: i32) {
 
 fn create_ephemeral_sandbox_dir() -> Result<PathBuf, String> {
     let dir = std::env::temp_dir().join(format!("runa-ai-{}", uuid::Uuid::new_v4().simple()));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("No se pudo crear sandbox temporal: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create temp sandbox: {e}"))?;
     #[cfg(unix)]
     {
         let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));

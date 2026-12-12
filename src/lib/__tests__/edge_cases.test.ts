@@ -388,12 +388,12 @@ describe("edge cases: files.ts", () => {
     ]);
     expect(groups[1]).toMatchObject({
       category: "document",
-      label: "DOCUMENTOS",
+      label: "DOCUMENTS",
       files: [],
     });
     expect(groups[2]).toMatchObject({
       category: "export",
-      label: "EXPORTADOS",
+      label: "EXPORTS",
       files: [],
     });
   });

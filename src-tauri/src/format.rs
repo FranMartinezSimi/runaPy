@@ -253,11 +253,11 @@ pub fn parse_document(raw: &str) -> DocumentFile {
 pub fn import_ipynb(raw: &str) -> Result<DocumentFile, String> {
     let raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     let nb: serde_json::Value =
-        serde_json::from_str(raw).map_err(|e| format!("JSON .ipynb inválido: {}", e))?;
+        serde_json::from_str(raw).map_err(|e| format!("Invalid .ipynb JSON: {}", e))?;
     let raw_cells = nb
         .get("cells")
         .and_then(|v| v.as_array())
-        .ok_or_else(|| "El archivo .ipynb no contiene un array 'cells'".to_string())?;
+        .ok_or_else(|| "The .ipynb file does not contain a 'cells' array".to_string())?;
 
     let mut cells = Vec::new();
     for (idx, item) in raw_cells.iter().enumerate() {

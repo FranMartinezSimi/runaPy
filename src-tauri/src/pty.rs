@@ -38,7 +38,7 @@ impl PtyManager {
                 pixel_width: 0,
                 pixel_height: 0,
             })
-            .map_err(|e| format!("No se pudo abrir PTY: {}", e))?;
+            .map_err(|e| format!("Failed to open PTY: {}", e))?;
 
         #[cfg(windows)]
         let (shell, mut cmd) = {
@@ -118,17 +118,17 @@ impl PtyManager {
         let child = pair
             .slave
             .spawn_command(cmd)
-            .map_err(|e| format!("No se pudo iniciar shell {}: {}", shell, e))?;
+            .map_err(|e| format!("Failed to start shell {}: {}", shell, e))?;
         drop(pair.slave);
 
         let mut reader = pair
             .master
             .try_clone_reader()
-            .map_err(|e| format!("No se pudo clonar lector PTY: {}", e))?;
+            .map_err(|e| format!("Failed to clone PTY reader: {}", e))?;
         let writer = pair
             .master
             .take_writer()
-            .map_err(|e| format!("No se pudo abrir escritor PTY: {}", e))?;
+            .map_err(|e| format!("Failed to open PTY writer: {}", e))?;
 
         {
             let mut guard = self.session.lock().map_err(|e| e.to_string())?;
@@ -162,7 +162,7 @@ impl PtyManager {
         if let Some(sess) = guard.as_mut() {
             sess.writer
                 .write_all(data.as_bytes())
-                .map_err(|e| format!("Error escribiendo al PTY: {}", e))?;
+                .map_err(|e| format!("Failed writing to PTY: {}", e))?;
             let _ = sess.writer.flush();
         }
         Ok(())
@@ -178,7 +178,7 @@ impl PtyManager {
                     pixel_width: 0,
                     pixel_height: 0,
                 })
-                .map_err(|e| format!("Error redimensionando PTY: {}", e))?;
+                .map_err(|e| format!("Failed resizing PTY: {}", e))?;
         }
         Ok(())
     }

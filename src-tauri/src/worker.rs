@@ -142,10 +142,10 @@ impl WorkerSupervisor {
         #[cfg(windows)]
         let tcp_addr = {
             let listener = std::net::TcpListener::bind("127.0.0.1:0")
-                .map_err(|e| format!("No se pudo asignar puerto TCP local: {}", e))?;
+                .map_err(|e| format!("Failed to allocate local TCP port: {}", e))?;
             let port = listener
                 .local_addr()
-                .map_err(|e| format!("No se pudo leer puerto TCP local: {}", e))?
+                .map_err(|e| format!("Failed to read local TCP port: {}", e))?
                 .port();
             drop(listener);
             let addr = format!("127.0.0.1:{}", port);
@@ -220,7 +220,7 @@ impl WorkerSupervisor {
 
         let child = cmd
             .spawn()
-            .map_err(|e| format!("No se pudo iniciar worker con '{}': {}", uv_bin, e))?;
+            .map_err(|e| format!("Failed to start worker with '{}': {}", uv_bin, e))?;
         let pid = child.id();
 
         {
@@ -246,7 +246,7 @@ impl WorkerSupervisor {
 
         if !ready {
             self.kill().await;
-            return Err("El worker Python no respondió en el socket local.".to_string());
+            return Err("Python worker did not respond on local IPC socket.".to_string());
         }
 
         let ping = self.rpc_raw("ping", json!({})).await?;
@@ -284,7 +284,7 @@ impl WorkerSupervisor {
         #[cfg(unix)]
         let mut stream = UnixStream::connect(&self.socket_path)
             .await
-            .map_err(|e| format!("Error conectando al socket del worker: {}", e))?;
+            .map_err(|e| format!("Error connecting to worker socket: {}", e))?;
 
         #[cfg(windows)]
         let mut stream = {
@@ -293,10 +293,10 @@ impl WorkerSupervisor {
                 .lock()
                 .await
                 .clone()
-                .ok_or_else(|| "El worker Python no está iniciado.".to_string())?;
+                .ok_or_else(|| "Python worker is not started.".to_string())?;
             TcpStream::connect(&addr)
                 .await
-                .map_err(|e| format!("Error conectando al worker en {}: {}", addr, e))?
+                .map_err(|e| format!("Error connecting to worker at {}: {}", addr, e))?
         };
 
         let mut line = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
@@ -304,7 +304,7 @@ impl WorkerSupervisor {
         stream
             .write_all(line.as_bytes())
             .await
-            .map_err(|e| format!("Error enviando RPC: {}", e))?;
+            .map_err(|e| format!("Error sending RPC request: {}", e))?;
         stream.flush().await.map_err(|e| e.to_string())?;
 
         let mut reader = BufReader::new(stream);
@@ -312,16 +312,16 @@ impl WorkerSupervisor {
         reader
             .read_line(&mut resp_line)
             .await
-            .map_err(|e| format!("Error leyendo respuesta RPC: {}", e))?;
+            .map_err(|e| format!("Error reading RPC response: {}", e))?;
 
         let resp: Value = serde_json::from_str(&resp_line)
-            .map_err(|e| format!("JSON inválido desde worker: {}", e))?;
+            .map_err(|e| format!("Invalid JSON from worker: {}", e))?;
 
         if let Some(err) = resp.get("error") {
             let msg = err
                 .get("message")
                 .and_then(|m| m.as_str())
-                .unwrap_or("Error desconocido en worker");
+                .unwrap_or("Unknown worker error");
             return Err(msg.to_string());
         }
 
@@ -393,7 +393,7 @@ impl WorkerSupervisor {
         };
         let env_label = match self.active_project_dir.lock().await.as_ref() {
             Some(p) => format!(
-                "Proyecto: {}",
+                "Project: {}",
                 p.file_name().and_then(|n| n.to_str()).unwrap_or("local")
             ),
             None => "Base".to_string(),
@@ -497,7 +497,7 @@ impl WorkerSupervisor {
                     .arg(pkg)
                     .output()
                     .await
-                    .map_err(|e| format!("Error ejecutando uv add: {}", e))?
+                    .map_err(|e| format!("Failed running uv add: {}", e))?
             } else if let Some(venv_py) = Self::find_existing_venv_python(proj) {
                 Self::uv_async_cmd(&uv_bin)
                     .arg("pip")
@@ -507,7 +507,7 @@ impl WorkerSupervisor {
                     .arg(pkg)
                     .output()
                     .await
-                    .map_err(|e| format!("Error ejecutando uv pip install: {}", e))?
+                    .map_err(|e| format!("Failed running uv pip install: {}", e))?
             } else {
                 Self::uv_async_cmd(&uv_bin)
                     .arg("add")
@@ -516,7 +516,7 @@ impl WorkerSupervisor {
                     .arg(pkg)
                     .output()
                     .await
-                    .map_err(|e| format!("Error ejecutando uv add: {}", e))?
+                    .map_err(|e| format!("Failed running uv add: {}", e))?
             }
         } else {
             Self::uv_async_cmd(&uv_bin)
@@ -526,24 +526,24 @@ impl WorkerSupervisor {
                 .arg(pkg)
                 .output()
                 .await
-                .map_err(|e| format!("Error ejecutando uv add: {}", e))?
+                .map_err(|e| format!("Failed running uv add: {}", e))?
         };
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("Instalación con uv falló: {}", stderr));
+            return Err(format!("uv install failed: {}", stderr));
         }
 
         // Restart worker so newly installed wheels are immediately importable
         self.kill().await;
         self.start().await?;
-        Ok(format!("Paquete '{}' instalado con uv.", pkg))
+        Ok(format!("Installed '{}' with uv.", pkg))
     }
 
     pub async fn bootstrap_existing_venv(&self, project_dir: PathBuf) -> Result<WorkerStatus, String> {
         let uv_bin = Self::resolve_uv();
         let venv_py = Self::find_existing_venv_python(&project_dir)
-            .ok_or_else(|| "No se encontró un binario python en .venv o venv".to_string())?;
+            .ok_or_else(|| "No Python binary found in .venv or venv".to_string())?;
 
         let out = Self::uv_async_cmd(&uv_bin)
             .arg("pip")
@@ -553,11 +553,11 @@ impl WorkerSupervisor {
             .args(BASE_WORKER_DEPS)
             .output()
             .await
-            .map_err(|e| format!("Error ejecutando uv pip install: {}", e))?;
+            .map_err(|e| format!("Failed running uv pip install: {}", e))?;
 
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("uv pip install falló: {}", err));
+            return Err(format!("uv pip install failed: {}", err));
         }
 
         *self.active_project_dir.lock().await = Some(project_dir.clone());
@@ -587,10 +587,10 @@ impl WorkerSupervisor {
                 .current_dir(&project_dir)
                 .output()
                 .await
-                .map_err(|e| format!("Error ejecutando uv init: {}", e))?;
+                .map_err(|e| format!("Failed running uv init: {}", e))?;
             if !init_out.status.success() {
                 let err = String::from_utf8_lossy(&init_out.stderr);
-                return Err(format!("uv init falló: {}", err));
+                return Err(format!("uv init failed: {}", err));
             }
         }
 
@@ -602,10 +602,10 @@ impl WorkerSupervisor {
             .current_dir(&project_dir)
             .output()
             .await
-            .map_err(|e| format!("Error ejecutando uv venv: {}", e))?;
+            .map_err(|e| format!("Failed running uv venv: {}", e))?;
         if !venv_out.status.success() {
             let err = String::from_utf8_lossy(&venv_out.stderr);
-            return Err(format!("uv venv falló: {}", err));
+            return Err(format!("uv venv failed: {}", err));
         }
 
         let add_out = Self::uv_async_cmd(&uv_bin)
@@ -617,11 +617,11 @@ impl WorkerSupervisor {
             .args(BASE_WORKER_DEPS)
             .output()
             .await
-            .map_err(|e| format!("Error instalando dependencias base en proyecto: {}", e))?;
+            .map_err(|e| format!("Failed installing base dependencies in project: {}", e))?;
 
         if !add_out.status.success() {
             let err = String::from_utf8_lossy(&add_out.stderr);
-            return Err(format!("uv add en proyecto falló: {}", err));
+            return Err(format!("uv add in project failed: {}", err));
         }
 
         *self.active_project_dir.lock().await = Some(project_dir.clone());
@@ -661,11 +661,11 @@ impl WorkerSupervisor {
             .current_dir(&target_dir)
             .output()
             .await
-            .map_err(|e| format!("Error ejecutando uv venv --clear: {}", e))?;
+            .map_err(|e| format!("Failed running uv venv --clear: {}", e))?;
 
         if !venv_out.status.success() {
             let err = String::from_utf8_lossy(&venv_out.stderr);
-            return Err(format!("No se pudo crear Python {}: {}", py_ver, err));
+            return Err(format!("Failed to create Python {}: {}", py_ver, err));
         }
 
         if target_dir.join("pyproject.toml").exists() {
@@ -677,10 +677,10 @@ impl WorkerSupervisor {
                 .arg(&py_ver)
                 .output()
                 .await
-                .map_err(|e| format!("Error ejecutando uv sync: {}", e))?;
+                .map_err(|e| format!("Failed running uv sync: {}", e))?;
             if !sync_out.status.success() {
                 let err = String::from_utf8_lossy(&sync_out.stderr);
-                return Err(format!("uv sync falló con Python {}: {}", py_ver, err));
+                return Err(format!("uv sync failed with Python {}: {}", py_ver, err));
             }
         } else if let Some(venv_py) = Self::find_existing_venv_python(&target_dir) {
             let pip_out = Self::uv_async_cmd(&uv_bin)
@@ -691,10 +691,10 @@ impl WorkerSupervisor {
                 .args(BASE_WORKER_DEPS)
                 .output()
                 .await
-                .map_err(|e| format!("Error instalando dependencias: {}", e))?;
+                .map_err(|e| format!("Failed installing dependencies: {}", e))?;
             if !pip_out.status.success() {
                 let err = String::from_utf8_lossy(&pip_out.stderr);
-                return Err(format!("uv pip install falló: {}", err));
+                return Err(format!("uv pip install failed: {}", err));
             }
         }
 

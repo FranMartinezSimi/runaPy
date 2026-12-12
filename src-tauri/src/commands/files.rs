@@ -48,7 +48,7 @@ pub async fn set_workspace_dir(
 ) -> Result<Vec<Value>, String> {
     let p = PathBuf::from(&dir);
     if !p.is_dir() {
-        return Err(format!("No es una carpeta válida: {}", dir));
+        return Err(format!("Not a valid directory: {}", dir));
     }
     {
         let mut guard = state.workspace_dir.lock().map_err(|e| e.to_string())?;

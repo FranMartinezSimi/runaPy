@@ -238,6 +238,9 @@ export function TerminalPanel({
     let unlistenData: (() => void) | null = null;
     let unlistenExit: (() => void) | null = null;
     let dataDisp: { dispose: () => void } | null = null;
+    let binDisp: { dispose: () => void } | null = null;
+    let decrqmAnsiDisp: { dispose: () => void } | null = null;
+    let decrqmDecDisp: { dispose: () => void } | null = null;
     let ro: ResizeObserver | null = null;
     let term: Terminal | null = null;
 
@@ -255,6 +258,47 @@ export function TerminalPanel({
       instance.loadAddon(fit);
       instance.open(hostRef.current);
 
+      // Spec-compliant DECRQM (CSI Ps $ p / CSI ? Ps $ p) handlers so TUIs (agy, claude, vim, zsh)
+      // never trip @xterm/xterm@6.0.0's internal requestMode parser path.
+      const replyDecrpm = (ansi: boolean, params: (number | number[])[]) => {
+        const raw = params[0];
+        const mode = Array.isArray(raw) ? raw[0] ?? 0 : raw ?? 0;
+        const m = instance.modes;
+        let status = 0; // 0=not recognized, 1=set, 2=reset, 3=permanently set, 4=permanently reset
+        if (ansi) {
+          if (mode === 2) status = 4;
+          else if (mode === 4) status = m.insertMode ? 1 : 2;
+          else if (mode === 12) status = 3;
+          else if (mode === 20) status = 2;
+        } else {
+          if (mode === 1) status = m.applicationCursorKeysMode ? 1 : 2;
+          else if (mode === 6) status = m.originMode ? 1 : 2;
+          else if (mode === 7) status = m.wraparoundMode ? 1 : 2;
+          else if (mode === 12) status = instance.options.cursorBlink ? 1 : 2;
+          else if (mode === 25) status = 1;
+          else if (mode === 66) status = m.applicationKeypadMode ? 1 : 2;
+          else if (mode === 1000) status = m.mouseTrackingMode === "vt200" ? 1 : 2;
+          else if (mode === 1002) status = m.mouseTrackingMode === "drag" ? 1 : 2;
+          else if (mode === 1003) status = m.mouseTrackingMode === "any" ? 1 : 2;
+          else if (mode === 1004) status = m.sendFocusMode ? 1 : 2;
+          else if (mode === 1006) status = 2;
+          else if (mode === 1049) status = instance.buffer.active === instance.buffer.alternate ? 1 : 2;
+          else if (mode === 2004) status = m.bracketedPasteMode ? 1 : 2;
+          else if (mode === 2026) status = m.synchronizedOutputMode ? 1 : 2;
+        }
+        const seq = `\x1b[${ansi ? "" : "?"}${mode};${status}$y`;
+        invoke("pty_write", { data: seq }).catch(() => {});
+        return true;
+      };
+      decrqmAnsiDisp = instance.parser.registerCsiHandler(
+        { intermediates: "$", final: "p" },
+        (params) => replyDecrpm(true, params)
+      );
+      decrqmDecDisp = instance.parser.registerCsiHandler(
+        { prefix: "?", intermediates: "$", final: "p" },
+        (params) => replyDecrpm(false, params)
+      );
+
       term = instance;
       termRef.current = instance;
       fitRef.current = fit;
@@ -270,6 +314,12 @@ export function TerminalPanel({
         invoke("pty_write", { data }).catch((err) => {
           console.error("pty_write failed:", err);
         });
+      });
+
+      binDisp = instance.onBinary((data) => {
+        if (!exitedRef.current) {
+          invoke("pty_write", { data }).catch(() => {});
+        }
       });
 
       ro = new ResizeObserver(() => {
@@ -338,6 +388,9 @@ export function TerminalPanel({
       cancelAnimationFrame(resizeRafId);
       ro?.disconnect();
       dataDisp?.dispose();
+      binDisp?.dispose();
+      decrqmAnsiDisp?.dispose();
+      decrqmDecDisp?.dispose();
       unlistenData?.();
       unlistenExit?.();
       invoke("pty_kill").catch(() => {});

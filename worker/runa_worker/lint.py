@@ -185,11 +185,11 @@ def format_code(code: str) -> dict[str, Any]:
     for line in code.splitlines():
         s = line.lstrip()
         if s.startswith("!") or s.startswith("%"):
-            return {"ok": False, "code": code, "message": "Celda con magics (! / %)"}
+            return {"ok": False, "code": code, "message": "Cell contains shell/Jupyter magics (! / %)"}
 
     ruff_bin = resolve_ruff()
     if ruff_bin is None:
-        return {"ok": False, "code": code, "message": "Ruff no disponible"}
+        return {"ok": False, "code": code, "message": "Ruff unavailable"}
 
     try:
         proc = subprocess.run(
@@ -205,7 +205,7 @@ def format_code(code: str) -> dict[str, Any]:
         return {
             "ok": False,
             "code": code,
-            "message": proc.stderr.strip() or "No se pudo formatear (revisá sintaxis)",
+            "message": proc.stderr.strip() or "Could not format (check syntax)",
         }
     except Exception as exc:
         return {"ok": False, "code": code, "message": str(exc)}

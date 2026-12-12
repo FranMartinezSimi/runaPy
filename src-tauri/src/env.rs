@@ -326,13 +326,13 @@ pub fn list_workspace_files(dir: &Path) -> Vec<Value> {
 fn validate_single_filename(raw: &str) -> Result<String, String> {
     let name = raw.trim();
     if name.is_empty() {
-        return Err("El nombre del archivo no puede estar vacío".to_string());
+        return Err("File name cannot be empty".to_string());
     }
     if name == "." || name == ".." {
-        return Err("Nombre de archivo inválido".to_string());
+        return Err("Invalid file name".to_string());
     }
     if name.contains('/') || name.contains('\\') || name.contains('\0') {
-        return Err("Usa solo el nombre del archivo (sin rutas ni '/')".to_string());
+        return Err("Use a plain file name without path separators".to_string());
     }
     Ok(name.to_string())
 }
@@ -340,16 +340,16 @@ fn validate_single_filename(raw: &str) -> Result<String, String> {
 pub fn create_workspace_file(workspace_dir: &Path, name: &str) -> Result<PathBuf, String> {
     let clean = validate_single_filename(name)?;
     let canon_ws = std::fs::canonicalize(workspace_dir)
-        .map_err(|_| "Primero abre una carpeta de proyecto válida".to_string())?;
+        .map_err(|_| "Open a valid project folder first".to_string())?;
     let target = canon_ws.join(&clean);
     if target.exists() {
-        return Err(format!("Ya existe un archivo llamado '{clean}'"));
+        return Err(format!("A file named '{clean}' already exists"));
     }
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&target)
-        .map_err(|e| format!("No se pudo crear '{clean}': {e}"))?;
+        .map_err(|e| format!("Could not create '{clean}': {e}"))?;
     Ok(target)
 }
 
@@ -360,15 +360,15 @@ pub fn rename_workspace_file(
 ) -> Result<PathBuf, String> {
     let clean = validate_single_filename(new_name)?;
     let canon_ws = std::fs::canonicalize(workspace_dir)
-        .map_err(|_| "Carpeta de proyecto inválida".to_string())?;
+        .map_err(|_| "Invalid project folder".to_string())?;
     let canon_old = std::fs::canonicalize(old_path)
-        .map_err(|_| "El archivo original no existe".to_string())?;
+        .map_err(|_| "Original file does not exist".to_string())?;
     if !canon_old.starts_with(&canon_ws) || !canon_old.is_file() {
-        return Err("Solo se pueden renombrar archivos dentro del proyecto".to_string());
+        return Err("Only files inside the active workspace can be renamed".to_string());
     }
     let parent = canon_old
         .parent()
-        .ok_or_else(|| "Ruta padre inválida".to_string())?;
+        .ok_or_else(|| "Invalid parent path".to_string())?;
     let target = parent.join(&clean);
     if target == canon_old {
         return Ok(canon_old);
@@ -378,23 +378,23 @@ pub fn rename_workspace_file(
         .map(|f| f.to_string_lossy().eq_ignore_ascii_case(&clean))
         .unwrap_or(false);
     if !is_case_only && target.exists() {
-        return Err(format!("Ya existe un archivo llamado '{clean}'"));
+        return Err(format!("A file named '{clean}' already exists"));
     }
     std::fs::rename(&canon_old, &target)
-        .map_err(|e| format!("No se pudo renombrar a '{clean}': {e}"))?;
+        .map_err(|e| format!("Could not rename to '{clean}': {e}"))?;
     Ok(target)
 }
 
 pub fn delete_workspace_file(workspace_dir: &Path, target_path: &Path) -> Result<(), String> {
     let canon_ws = std::fs::canonicalize(workspace_dir)
-        .map_err(|_| "Carpeta de proyecto inválida".to_string())?;
+        .map_err(|_| "Invalid project folder".to_string())?;
     let canon_target = std::fs::canonicalize(target_path)
-        .map_err(|_| "El archivo no existe".to_string())?;
+        .map_err(|_| "File does not exist".to_string())?;
     if !canon_target.starts_with(&canon_ws) || canon_target == canon_ws || !canon_target.is_file() {
-        return Err("Solo se pueden eliminar archivos dentro del proyecto".to_string());
+        return Err("Only files inside the active workspace can be deleted".to_string());
     }
     std::fs::remove_file(&canon_target)
-        .map_err(|e| format!("No se pudo eliminar el archivo: {e}"))?;
+        .map_err(|e| format!("Could not delete file: {e}"))?;
     Ok(())
 }
 

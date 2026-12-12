@@ -1,9 +1,9 @@
 import type { CellModel, DocumentTab } from "../types";
 
 export function tabTitleFromPath(docPath: string | null): string {
-  if (!docPath) return "sin_titulo.py";
+  if (!docPath) return "untitled.py";
   const parts = docPath.replace(/\\/g, "/").split("/");
-  return parts[parts.length - 1] || "sin_titulo.py";
+  return parts[parts.length - 1] || "untitled.py";
 }
 
 export function createDocumentTab(params: {
