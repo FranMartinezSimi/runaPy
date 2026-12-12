@@ -1,0 +1,27 @@
+name: Feature Request
+description: Propose a new capability or UX improvement for Runa
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep in mind Runa's core philosophy: **lightweight (~7 MiB), local-first, zero Electron, zero Jupyter, and zero embedded AI chatbots/API keys.**
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or workflow bottleneck
+      description: What are you trying to do in Python / DuckDB SQL / Markdown that feels slow or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How would you like Runa to solve it while staying fast and minimal?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered (optional)

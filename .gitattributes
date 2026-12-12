@@ -1,1 +1,6 @@
-graphify-out/graph.json merge=graphify
+# Exclude local agent skill bundles, diagrams, and lockfiles from GitHub language stats
+.agents/** linguist-vendored
+docs/diagrams/** linguist-documentation
+pnpm-lock.yaml linguist-generated=true
+src-tauri/Cargo.lock linguist-generated=true
+worker/uv.lock linguist-generated=true
