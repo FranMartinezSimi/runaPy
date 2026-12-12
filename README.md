@@ -13,9 +13,10 @@
     <a href="https://github.com/FranMartinezSimi/runaPy/actions/workflows/ci.yml"><img src="https://github.com/FranMartinezSimi/runaPy/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/FranMartinezSimi/runaPy/releases"><img src="https://img.shields.io/github/v/release/FranMartinezSimi/runaPy?include_prereleases&style=flat-square&label=Release&color=3b82f6" alt="Release" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square&logo=gnu&logoColor=white" alt="License: GPL-3.0" /></a>
-    <img src="https://img.shields.io/badge/Tests-222%20passing-10b981?style=flat-square" alt="222 tests passing" />
-    <img src="https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS" />
-    <img src="https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux" />
+    <img src="https://img.shields.io/badge/Tests-226%20passing-10b981?style=flat-square" alt="226 tests passing" />
+    <img src="https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS (Signed & Notarized)" />
+    <img src="https://img.shields.io/badge/Windows-0078D6?style=flat-square&logo=windows11&logoColor=white" alt="Windows x64" />
+    <img src="https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux x64" />
   </p>
   <p>
     <img src="https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" />
@@ -29,9 +30,44 @@
     <img src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
   </p>
   <p>
-    <code>~7.0 MiB .dmg</code> · <code>No Electron</code> · <code>No Jupyter / ZeroMQ</code> · <code>EN / ES</code> · <code>100% Local</code>
+    <code>3.8–7.9 MiB installers</code> · <code>No Electron</code> · <code>No Jupyter / ZeroMQ</code> · <code>EN / ES</code> · <code>100% Local</code>
   </p>
+  <br />
+  <img src="./docs/screenshots/workbench-terminal.png" alt="Runa Workbench — Python, DuckDB SQL, Live Document View & Integrated PTY Terminal" width="960" />
 </div>
+
+<details>
+  <summary><strong>More screenshots (Packages, Settings &amp; Local CLI, Live RAM, Ruff &amp; DuckDB SQL)</strong></summary>
+  <br />
+  <table>
+    <tr>
+      <td width="50%" align="center">
+        <img src="./docs/screenshots/packages-uv.png" alt="uv PyPI Package Manager" /><br />
+        <sub><strong>Curated Data Science Packages (<code>uv · PyPI</code>)</strong></sub>
+      </td>
+      <td width="50%" align="center">
+        <img src="./docs/screenshots/settings-cli.png" alt="Settings, Themes, Ruff Strict & Local AI CLI" /><br />
+        <sub><strong>Settings, Themes, Strict Ruff &amp; Local AI CLI Setup</strong></sub>
+      </td>
+    </tr>
+    <tr>
+      <td width="50%" align="center">
+        <img src="./docs/screenshots/welcome-memory.png" alt="Welcome Screen & Live Variables in RAM" /><br />
+        <sub><strong>Clean Start &amp; Live Variables in RAM</strong></sub>
+      </td>
+      <td width="50%" align="center">
+        <img src="./docs/screenshots/ruff-diagnostics.png" alt="Live Ruff Diagnostics & Inline Traceback" /><br />
+        <sub><strong>Notebook-Aware Live Ruff &amp; Inline Error Console</strong></sub>
+      </td>
+    </tr>
+    <tr>
+      <td colspan="2" align="center">
+        <img src="./docs/screenshots/sql-duckdb-cell.png" alt="Zero-Copy DuckDB SQL Cell" width="680" /><br />
+        <sub><strong>Zero-Copy DuckDB SQL Cell Querying Nested <code>datasets/</code></strong></sub>
+      </td>
+    </tr>
+  </table>
+</details>
 
 ---
 
