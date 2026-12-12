@@ -33,6 +33,7 @@ pub fn run() {
             let worker_dir =
                 resolve_worker_dir_with_bundle(res_dir.as_deref(), data_dir.as_deref());
             let workspace_dir = std::env::var("HOME")
+                .or_else(|_| std::env::var("USERPROFILE"))
                 .map(PathBuf::from)
                 .unwrap_or_else(|_| PathBuf::from("."));
 

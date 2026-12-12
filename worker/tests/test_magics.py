@@ -111,7 +111,7 @@ class TestMagicExecution:
     def test_pip_redirects_to_uv_pip_with_python(self, engine, monkeypatch):
         captured = {}
 
-        def fake_run(cmd, cwd=None, capture_output=True, text=True):
+        def fake_run(cmd, cwd=None, capture_output=True, text=True, **_kwargs):
             captured["cmd"] = cmd
             return SimpleNamespace(returncode=0, stdout="Installed pkg\n", stderr="Resolved 1 package\n")
 
@@ -137,7 +137,7 @@ class TestMagicExecution:
     def test_pip_version_redirects_to_uv_version(self, engine, monkeypatch):
         captured = {}
 
-        def fake_run(cmd, cwd=None, capture_output=True, text=True):
+        def fake_run(cmd, cwd=None, capture_output=True, text=True, **_kwargs):
             captured["cmd"] = cmd
             return SimpleNamespace(returncode=0, stdout="uv 0.5.0\n", stderr="")
 
@@ -151,7 +151,7 @@ class TestMagicExecution:
     def test_pip_fallback_without_uv_and_error(self, engine, monkeypatch):
         captured = {}
 
-        def fake_run(cmd, cwd=None, capture_output=True, text=True):
+        def fake_run(cmd, cwd=None, capture_output=True, text=True, **_kwargs):
             captured["cmd"] = cmd
             return SimpleNamespace(returncode=1, stdout="", stderr="No matching distribution\n")
 

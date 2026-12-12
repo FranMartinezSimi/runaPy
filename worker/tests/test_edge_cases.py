@@ -415,6 +415,7 @@ def _send_ping(sock_path: Path, req_id: int) -> dict:
         return json.loads(line)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Unix Domain Socket + POSIX SIGINT/SIGTERM test")
 def test_uds_server_survives_idle_sigint_and_exits_cleanly_on_sigterm():
     # Keep AF_UNIX path short (<104 bytes on macOS)
     sock_path = Path(f"/tmp/runa_sig_{os.getpid()}.sock")

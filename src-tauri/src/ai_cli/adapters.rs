@@ -1,12 +1,21 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::ffi::OsString;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::OnceLock;
 use std::time::Duration;
 use tokio::process::Command;
+
+#[cfg(windows)]
+const PATH_SEP: char = ';';
+#[cfg(not(windows))]
+const PATH_SEP: char = ':';
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 static RESOLVED_PATH: OnceLock<String> = OnceLock::new();
 
@@ -31,60 +40,115 @@ pub(crate) fn get_resolved_path() -> String {
                 }
             };
 
-            if let Ok(home) = std::env::var("HOME") {
-                for rel in [
-                    ".local/bin",
-                    ".opencode/bin",
-                    ".gemini/bin",
-                    ".cargo/bin",
-                    ".npm-global/bin",
-                    ".volta/bin",
-                    ".bun/bin",
-                    "bin",
-                ] {
-                    push_dir(PathBuf::from(&home).join(rel).to_string_lossy().to_string());
-                }
-            }
-            for sys in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
-                push_dir(sys.to_string());
-            }
-            if let Ok(cur) = std::env::var("PATH") {
-                for part in cur.split(':') {
-                    push_dir(part.to_string());
-                }
-            }
-
-            // Probe login shell PATH once so macOS .app bundles discover nvm/homebrew/local CLIs
-            let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-            if let Ok(output) = std::process::Command::new(&shell)
-                .args(["-lc", "printf %s \"$PATH\""])
-                .stdin(Stdio::null())
-                .stderr(Stdio::null())
-                .output()
+            #[cfg(windows)]
             {
-                if output.status.success() {
-                    let shell_path = String::from_utf8_lossy(&output.stdout);
-                    for part in shell_path.split(':') {
+                if let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
+                    for rel in [
+                        ".local\\bin",
+                        ".opencode\\bin",
+                        ".gemini\\bin",
+                        ".cargo\\bin",
+                        "AppData\\Roaming\\npm",
+                        "AppData\\Local\\Programs\\Ollama",
+                        ".volta\\bin",
+                        ".bun\\bin",
+                        "bin",
+                    ] {
+                        push_dir(PathBuf::from(&home).join(rel).to_string_lossy().to_string());
+                    }
+                }
+                if let Ok(cur) = std::env::var("PATH") {
+                    for part in cur.split(PATH_SEP) {
                         push_dir(part.to_string());
                     }
                 }
+                entries.join(";")
             }
 
-            entries.join(":")
+            #[cfg(not(windows))]
+            {
+                if let Ok(home) = std::env::var("HOME") {
+                    for rel in [
+                        ".local/bin",
+                        ".opencode/bin",
+                        ".gemini/bin",
+                        ".cargo/bin",
+                        ".npm-global/bin",
+                        ".volta/bin",
+                        ".bun/bin",
+                        "bin",
+                    ] {
+                        push_dir(PathBuf::from(&home).join(rel).to_string_lossy().to_string());
+                    }
+                }
+                for sys in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
+                    push_dir(sys.to_string());
+                }
+                if let Ok(cur) = std::env::var("PATH") {
+                    for part in cur.split(PATH_SEP) {
+                        push_dir(part.to_string());
+                    }
+                }
+
+                // Probe login shell PATH once so macOS .app bundles discover nvm/homebrew/local CLIs
+                let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+                if let Ok(output) = std::process::Command::new(&shell)
+                    .args(["-lc", "printf %s \"$PATH\""])
+                    .stdin(Stdio::null())
+                    .stderr(Stdio::null())
+                    .output()
+                {
+                    if output.status.success() {
+                        let shell_path = String::from_utf8_lossy(&output.stdout);
+                        for part in shell_path.split(PATH_SEP) {
+                            push_dir(part.to_string());
+                        }
+                    }
+                }
+
+                entries.join(":")
+            }
         })
         .clone()
 }
 
 pub(crate) fn find_binary_in_path(name: &str, path_env: &str) -> Option<String> {
-    for dir in path_env.split(':') {
+    for dir in path_env.split(PATH_SEP) {
         if dir.is_empty() {
             continue;
         }
-        let candidate = Path::new(dir).join(name);
-        if candidate.is_file() {
-            if let Ok(meta) = std::fs::metadata(&candidate) {
-                if meta.permissions().mode() & 0o111 != 0 {
+        #[cfg(windows)]
+        {
+            let lower = name.to_ascii_lowercase();
+            let has_ext = lower.ends_with(".exe")
+                || lower.ends_with(".cmd")
+                || lower.ends_with(".bat")
+                || lower.ends_with(".ps1");
+            let candidates: Vec<String> = if has_ext {
+                vec![name.to_string()]
+            } else {
+                vec![
+                    format!("{name}.exe"),
+                    format!("{name}.cmd"),
+                    format!("{name}.bat"),
+                    name.to_string(),
+                ]
+            };
+            for cand_name in candidates {
+                let candidate = Path::new(dir).join(cand_name);
+                if candidate.is_file() {
                     return Some(candidate.to_string_lossy().to_string());
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let candidate = Path::new(dir).join(name);
+            if candidate.is_file() {
+                if let Ok(meta) = std::fs::metadata(&candidate) {
+                    if meta.permissions().mode() & 0o111 != 0 {
+                        return Some(candidate.to_string_lossy().to_string());
+                    }
                 }
             }
         }
@@ -191,7 +255,7 @@ pub fn split_command_args(raw: &str) -> Result<Vec<String>, String> {
 }
 
 pub(crate) fn resolve_binary_token(token: &str, path_env: &str) -> Result<String, String> {
-    if token.contains('/') {
+    if token.contains('/') || token.contains('\\') {
         let p = Path::new(token);
         if p.is_file() {
             return Ok(token.to_string());
@@ -327,19 +391,22 @@ pub async fn test_ai_cli(
         (chosen.id.clone(), bin)
     };
 
-    let output = tokio::time::timeout(
-        Duration::from_secs(6),
-        Command::new(&bin_path)
-            .arg("--version")
-            .env("PATH", &path_env)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .output(),
-    )
-    .await
-    .map_err(|_| format!("Tiempo agotado verificando '{label}'"))?
-    .map_err(|e| format!("No se pudo ejecutar '{label}': {e}"))?;
+    let mut test_cmd = Command::new(&bin_path);
+    test_cmd
+        .arg("--version")
+        .env("PATH", &path_env)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        test_cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let output = tokio::time::timeout(Duration::from_secs(6), test_cmd.output())
+        .await
+        .map_err(|_| format!("Tiempo agotado verificando '{label}'"))?
+        .map_err(|e| format!("No se pudo ejecutar '{label}': {e}"))?;
 
     let ver_line = String::from_utf8_lossy(&output.stdout)
         .lines()

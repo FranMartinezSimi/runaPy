@@ -5,6 +5,7 @@ use adapters::{build_provider_args, get_resolved_path, resolve_binary_token};
 use prompt::{parse_claude_stream_line, ClaudeStreamEvent};
 use serde::Deserialize;
 use serde_json::json;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -13,6 +14,9 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 pub use adapters::{detect_ai_clis, resolve_provider, split_command_args, test_ai_cli, AiCliInfo};
 pub use prompt::{build_suggestion_prompt, clean_ai_suggestion};
@@ -120,11 +124,16 @@ impl AiCliManager {
             .args(&provider_args);
 
         // Put child in its own process group so Esc/cancel kills entire subtree cleanly
+        #[cfg(unix)]
         unsafe {
             cmd.pre_exec(|| {
                 libc::setpgid(0, 0);
                 Ok(())
             });
+        }
+        #[cfg(windows)]
+        {
+            cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
         let mut child = cmd.spawn().map_err(|e| {
@@ -353,15 +362,30 @@ impl Drop for AiCliManager {
 
 fn kill_process_group(pgid: i32) {
     if pgid > 0 {
+        #[cfg(unix)]
         unsafe {
             libc::kill(-pgid, libc::SIGKILL);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let mut cmd = std::process::Command::new("taskkill");
+            cmd.args(["/PID", &pgid.to_string(), "/T", "/F"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .creation_flags(CREATE_NO_WINDOW);
+            let _ = cmd.status();
         }
     }
 }
 
 fn create_ephemeral_sandbox_dir() -> Result<PathBuf, String> {
-    let dir = PathBuf::from(format!("/tmp/runa-ai-{}", uuid::Uuid::new_v4().simple()));
+    let dir = std::env::temp_dir().join(format!("runa-ai-{}", uuid::Uuid::new_v4().simple()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("No se pudo crear sandbox temporal: {e}"))?;
-    let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    #[cfg(unix)]
+    {
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
     Ok(dir)
 }
