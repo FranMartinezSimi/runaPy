@@ -2,13 +2,13 @@ export interface PypiPackageInfo {
   name: string;
   aliases: string[];
   category:
-    | "Datos"
-    | "ML"
-    | "Visualización"
-    | "Series / Stats"
-    | "Deep Learning"
-    | "IO / DB"
-    | "Utils";
+  | "Datos"
+  | "ML"
+  | "Visualización"
+  | "Series / Stats"
+  | "Deep Learning"
+  | "IO / DB"
+  | "Utils";
   description: string;
 }
 
@@ -17,7 +17,7 @@ export interface PypiSuggestion extends PypiPackageInfo {
 }
 
 export const PYPI_CATALOG: PypiPackageInfo[] = [
-  // Datos
+  // Data
   { name: "pandas", aliases: ["pd", "dataframe"], category: "Datos", description: "DataFrames y análisis tabular" },
   { name: "polars", aliases: ["pl", "rust", "dataframe"], category: "Datos", description: "DataFrames ultrarrápidos en Rust" },
   { name: "numpy", aliases: ["np", "array", "matriz"], category: "Datos", description: "Cálculo numérico y álgebra lineal" },
@@ -40,7 +40,7 @@ export const PYPI_CATALOG: PypiPackageInfo[] = [
   { name: "mlflow", aliases: ["experimentos", "tracking"], category: "ML", description: "Tracking de experimentos y modelos" },
   { name: "umap-learn", aliases: ["umap", "reduccion"], category: "ML", description: "Reducción de dimensionalidad UMAP" },
 
-  // Series de Tiempo / Estadística
+  // Series de Tiempo / Estadística - Time Series/ Statics
   { name: "statsmodels", aliases: ["arima", "sarimax", "ols", "regresion", "adf"], category: "Series / Stats", description: "Modelos estadísticos, OLS y ARIMA/SARIMAX" },
   { name: "prophet", aliases: ["forecast", "series", "meta"], category: "Series / Stats", description: "Pronóstico de series temporales" },
   { name: "pmdarima", aliases: ["auto_arima", "arima", "series"], category: "Series / Stats", description: "Auto-ARIMA para series de tiempo" },
@@ -48,7 +48,7 @@ export const PYPI_CATALOG: PypiPackageInfo[] = [
   { name: "pingouin", aliases: ["anova", "ttest", "stats"], category: "Series / Stats", description: "Pruebas estadísticas limpias sobre Pandas" },
   { name: "lifelines", aliases: ["supervivencia", "kaplan"], category: "Series / Stats", description: "Análisis de supervivencia" },
 
-  // Visualización
+  // Visualización / Visualization
   { name: "matplotlib", aliases: ["plt", "plot", "graficos"], category: "Visualización", description: "Gráficos 2D base en Python" },
   { name: "seaborn", aliases: ["sns", "heatmap", "boxplot"], category: "Visualización", description: "Visualización estadística sobre Matplotlib" },
   { name: "plotly", aliases: ["px", "interactivo", "html"], category: "Visualización", description: "Gráficos interactivos HTML" },
@@ -68,7 +68,7 @@ export const PYPI_CATALOG: PypiPackageInfo[] = [
   { name: "opencv-python", aliases: ["cv2", "imagenes", "vision"], category: "Deep Learning", description: "Visión por computadora (import cv2)" },
   { name: "pillow", aliases: ["pil", "imagenes"], category: "Deep Learning", description: "Procesamiento de imágenes (import PIL)" },
 
-  // IO / Bases de Datos / Excel
+  // IO / Bases de Datos / Excel - IO / Databases / Excel
   { name: "openpyxl", aliases: ["excel", "xlsx"], category: "IO / DB", description: "Lectura y escritura de Excel .xlsx" },
   { name: "xlrd", aliases: ["excel", "xls"], category: "IO / DB", description: "Lectura de Excel legacy .xls" },
   { name: "xlsxwriter", aliases: ["excel", "xlsx"], category: "IO / DB", description: "Escritura rápida de archivos Excel" },
@@ -81,7 +81,7 @@ export const PYPI_CATALOG: PypiPackageInfo[] = [
   { name: "lxml", aliases: ["xml", "html", "xpath"], category: "IO / DB", description: "Parser rápido XML/HTML" },
   { name: "pypdf", aliases: ["pdf", "documentos"], category: "IO / DB", description: "Lectura y manipulación de PDFs" },
 
-  // Utilidades
+  // Utilidades / Utilities
   { name: "tqdm", aliases: ["progreso", "barra"], category: "Utils", description: "Barras de progreso rápidas" },
   { name: "pyyaml", aliases: ["yaml", "yml", "config"], category: "Utils", description: "Parser YAML (import yaml)" },
   { name: "python-dotenv", aliases: ["dotenv", "env", "secretos"], category: "Utils", description: "Carga variables desde .env" },

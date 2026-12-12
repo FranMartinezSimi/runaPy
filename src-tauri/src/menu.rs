@@ -2,10 +2,15 @@ use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, PredefinedMenuItem, Submen
 use tauri::{App, Emitter, Manager, Runtime};
 
 pub struct MenuStrings {
+    #[cfg(target_os = "macos")]
     pub about: &'static str,
+    #[cfg(target_os = "macos")]
     pub hide: &'static str,
+    #[cfg(target_os = "macos")]
     pub hide_others: &'static str,
+    #[cfg(target_os = "macos")]
     pub show_all: &'static str,
+    #[cfg(target_os = "macos")]
     pub quit: &'static str,
     pub file: &'static str,
     pub new_doc: &'static str,
@@ -33,10 +38,15 @@ pub struct MenuStrings {
 pub fn menu_strings(lang: &str) -> MenuStrings {
     if lang.eq_ignore_ascii_case("es") {
         MenuStrings {
+            #[cfg(target_os = "macos")]
             about: "Acerca de Runa",
+            #[cfg(target_os = "macos")]
             hide: "Ocultar Runa",
+            #[cfg(target_os = "macos")]
             hide_others: "Ocultar otros",
+            #[cfg(target_os = "macos")]
             show_all: "Mostrar todo",
+            #[cfg(target_os = "macos")]
             quit: "Salir de Runa",
             file: "Archivo",
             new_doc: "Nuevo documento",
@@ -62,10 +72,15 @@ pub fn menu_strings(lang: &str) -> MenuStrings {
         }
     } else {
         MenuStrings {
+            #[cfg(target_os = "macos")]
             about: "About Runa",
+            #[cfg(target_os = "macos")]
             hide: "Hide Runa",
+            #[cfg(target_os = "macos")]
             hide_others: "Hide Others",
+            #[cfg(target_os = "macos")]
             show_all: "Show All",
+            #[cfg(target_os = "macos")]
             quit: "Quit Runa",
             file: "File",
             new_doc: "New Document",

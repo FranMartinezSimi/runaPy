@@ -10,8 +10,8 @@
     un <strong>worker Python aislado gestionado con <code>uv</code></strong>.
   </p>
   <p>
-    <a href="https://github.com/FranMartinezSimi/novaPy/actions/workflows/ci.yml"><img src="https://github.com/FranMartinezSimi/novaPy/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-    <a href="https://github.com/FranMartinezSimi/novaPy/releases"><img src="https://img.shields.io/github/v/release/FranMartinezSimi/novaPy?include_prereleases&style=flat-square&label=Release&color=3b82f6" alt="Release" /></a>
+    <a href="https://github.com/FranMartinezSimi/runaPy/actions/workflows/ci.yml"><img src="https://github.com/FranMartinezSimi/runaPy/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/FranMartinezSimi/runaPy/releases"><img src="https://img.shields.io/github/v/release/FranMartinezSimi/runaPy?include_prereleases&style=flat-square&label=Release&color=3b82f6" alt="Release" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/Licencia-GPLv3-blue?style=flat-square&logo=gnu&logoColor=white" alt="Licencia: GPL-3.0" /></a>
     <img src="https://img.shields.io/badge/Tests-222%20en%20verde-10b981?style=flat-square" alt="222 tests en verde" />
     <img src="https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS" />
