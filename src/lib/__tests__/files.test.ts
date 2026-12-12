@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildDatasetVarHint,
   compareFileNamesNatural,
+  getFileBaseName,
   groupWorkspaceFiles,
+  isPathInsideDir,
   sortWorkspaceFilesNatural,
 } from "../files";
 import type { WorkspaceFile } from "../../types";
@@ -74,8 +76,21 @@ describe("files helpers", () => {
     expect(groups.every((g) => g.files.length === 0)).toBe(true);
   });
 
-  it("builds valid SQL/Python variable hints from dataset filenames", () => {
+  it("builds valid SQL/Python variable hints from dataset filenames and nested paths", () => {
     expect(buildDatasetVarHint("ventas-2026 Q1.parquet")).toBe("ventas_2026_Q1");
     expect(buildDatasetVarHint("clientes.csv")).toBe("clientes");
+    expect(buildDatasetVarHint("datasets/creditcard.csv")).toBe("creditcard");
+    expect(buildDatasetVarHint("data\\raw\\sales-2026.parquet")).toBe("sales_2026");
+  });
+
+  it("extracts basenames and detects paths inside workspace across Unix and Windows", () => {
+    expect(getFileBaseName("datasets/creditcard.csv")).toBe("creditcard.csv");
+    expect(getFileBaseName("C:\\Users\\dev\\proj\\config.py")).toBe("config.py");
+
+    expect(isPathInsideDir("/proj/src/config.py", "/proj")).toBe(true);
+    expect(isPathInsideDir("/proj/src/config.py", "/proj/")).toBe(true);
+    expect(isPathInsideDir("/proj2/config.py", "/proj")).toBe(false);
+    expect(isPathInsideDir("C:\\proj\\datasets\\a.csv", "C:\\proj")).toBe(true);
+    expect(isPathInsideDir("C:\\other\\a.csv", "C:\\proj")).toBe(false);
   });
 });

@@ -44,6 +44,19 @@ export function useAppShortcuts(handlers: AppMenuHandlers) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.key === "`") {
+        e.preventDefault();
+        menuHandlersRef.current.toggle_terminal();
+        return;
+      }
+
+      // Let Ctrl+<key> (Ctrl+W, Ctrl+B, Ctrl+N, Ctrl+S, Ctrl+O, Ctrl+C) reach the PTY shell
+      const target = e.target as HTMLElement | null;
+      const inTerminal = Boolean(target?.closest?.(".terminal-dock"));
+      if (inTerminal && e.ctrlKey && !e.metaKey) {
+        return;
+      }
+
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
       if (mod && key === "s") {
@@ -69,9 +82,6 @@ export function useAppShortcuts(handlers: AppMenuHandlers) {
       } else if (mod && key === "w") {
         e.preventDefault();
         menuHandlersRef.current.close_tab();
-      } else if (e.ctrlKey && e.key === "`") {
-        e.preventDefault();
-        menuHandlersRef.current.toggle_terminal();
       }
     };
     window.addEventListener("keydown", onKeyDown);

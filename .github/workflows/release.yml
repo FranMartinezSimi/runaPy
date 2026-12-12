@@ -80,6 +80,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build & Upload Tauri Release
+        id: tauri_build
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -101,9 +102,61 @@ jobs:
             - **macOS (Apple Silicon M1–M4):** `Runa_*_aarch64.dmg`
             - **macOS (Intel):** `Runa_*_x64.dmg`
             - **Windows (x64):** `Runa_*_x64-setup.exe` or `Runa_*_x64_en-US.msi`
-            - **Linux (x86_64):** `.AppImage` or `.deb`
+            - **Linux (x86_64):** `.AppImage`, `.deb`, or portable `.tar.gz` (`install.sh` included for Arch / Fedora / any distro)
 
             > **Single prerequisite:** [`uv`](https://docs.astral.sh/uv/) installed on your system (`curl -LsSf https://astral.sh/uv/install.sh | sh`).
           releaseDraft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ matrix.args }}
+
+      - name: Package & Upload Portable Linux tar.gz
+        if: runner.os == 'Linux' && steps.tauri_build.outputs.releaseId != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.tauri_build.outputs.releaseId }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          PKG_DIR="Runa_${VERSION}_linux_x86_64"
+          mkdir -p "${PKG_DIR}/worker"
+          cp src-tauri/target/release/python-ide "${PKG_DIR}/runa-bin"
+          chmod +x "${PKG_DIR}/runa-bin"
+          cp worker/main.py worker/pyproject.toml worker/uv.lock "${PKG_DIR}/worker/"
+          cp -r worker/runa_worker "${PKG_DIR}/worker/"
+          cp src-tauri/icons/128x128.png "${PKG_DIR}/runa.png"
+          cat <<'EOF' > "${PKG_DIR}/runa"
+          #!/usr/bin/env bash
+          set -euo pipefail
+          DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+          export PYWORKBENCH_WORKER_DIR="${DIR}/worker"
+          exec "${DIR}/runa-bin" "$@"
+          EOF
+          chmod +x "${PKG_DIR}/runa"
+          cat <<'EOF' > "${PKG_DIR}/install.sh"
+          #!/usr/bin/env bash
+          set -euo pipefail
+          SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+          DEST="${HOME}/.local/share/runa"
+          mkdir -p "${DEST}" "${HOME}/.local/bin" "${HOME}/.local/share/applications"
+          cp -r "${SRC}/runa" "${SRC}/runa-bin" "${SRC}/worker" "${SRC}/runa.png" "${DEST}/"
+          chmod +x "${DEST}/runa" "${DEST}/runa-bin"
+          ln -sf "${DEST}/runa" "${HOME}/.local/bin/runa"
+          cat <<DESKTOP > "${HOME}/.local/share/applications/runa.desktop"
+          [Desktop Entry]
+          Name=Runa
+          Comment=Local-first Python, DuckDB SQL & Markdown workbench
+          Exec=${DEST}/runa %F
+          Icon=${DEST}/runa.png
+          Terminal=false
+          Type=Application
+          Categories=Development;Science;IDE;
+          DESKTOP
+          echo "Installed Runa to ${DEST} (launcher: ~/.local/bin/runa)"
+          EOF
+          chmod +x "${PKG_DIR}/install.sh"
+          TARBALL="${PKG_DIR}.tar.gz"
+          tar -czf "${TARBALL}" "${PKG_DIR}"
+          curl --fail -sS -X POST \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Content-Type: application/gzip" \
+            --data-binary "@${TARBALL}" \
+            "https://uploads.github.com/repos/${{ github.repository }}/releases/${RELEASE_ID}/assets?name=${TARBALL}"

@@ -65,8 +65,12 @@ impl PtyManager {
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| "/bin/zsh".to_string());
             let mut cmd = CommandBuilder::new(&shell);
-            // Login shell so ~/.zprofile / ~/.zshrc / Homebrew / uv / claude / gemini are in PATH
-            cmd.arg("-l");
+            // Interactive login shell so ~/.zprofile / ~/.zshrc / Homebrew / uv / CLIs are in PATH
+            if shell.ends_with("zsh") || shell.ends_with("bash") {
+                cmd.args(["-l", "-i"]);
+            } else {
+                cmd.arg("-l");
+            }
             (shell, cmd)
         };
 

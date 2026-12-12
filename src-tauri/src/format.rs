@@ -75,6 +75,7 @@ pub fn parse_document(raw: &str) -> DocumentFile {
 
     let mut in_pep723 = false;
     let mut in_deps = false;
+    let mut preamble_lines: Vec<String> = Vec::new();
     let mut cur_id: Option<String> = None;
     let mut cur_type = CellType::Py;
     let mut cur_out: Option<String> = None;
@@ -87,6 +88,23 @@ pub fn parse_document(raw: &str) -> DocumentFile {
                 deps.push(clean.to_string());
             }
         }
+    };
+
+    let flush_preamble = |cells: &mut Vec<Cell>, preamble_lines: &mut Vec<String>| {
+        if preamble_lines.iter().any(|l| !l.trim().is_empty()) {
+            let start = preamble_lines
+                .iter()
+                .position(|l| !l.trim().is_empty())
+                .unwrap_or(0);
+            let content = preamble_lines[start..].join("\n").trim_end().to_string();
+            cells.push(Cell {
+                id: format!("c{}", cells.len() + 1),
+                cell_type: CellType::Py,
+                out_var: None,
+                content,
+            });
+        }
+        preamble_lines.clear();
     };
 
     let flush = |cells: &mut Vec<Cell>,
@@ -140,16 +158,20 @@ pub fn parse_document(raw: &str) -> DocumentFile {
         }
 
         if let Some(header) = trimmed.strip_prefix("# %% [") {
-            flush(
-                &mut cells,
-                &mut cur_id,
-                &cur_type,
-                &mut cur_out,
-                &mut cur_lines,
-            );
+            if cur_id.is_none() {
+                flush_preamble(&mut cells, &mut preamble_lines);
+            } else {
+                flush(
+                    &mut cells,
+                    &mut cur_id,
+                    &cur_type,
+                    &mut cur_out,
+                    &mut cur_lines,
+                );
+            }
             if let Some((kind_str, rest)) = header.split_once(']') {
-                cur_type = match kind_str.trim() {
-                    "md" => CellType::Md,
+                cur_type = match kind_str.trim().to_ascii_lowercase().as_str() {
+                    "md" | "markdown" => CellType::Md,
                     "sql" => CellType::Sql,
                     "html" => CellType::Html,
                     _ => CellType::Py,
@@ -173,6 +195,25 @@ pub fn parse_document(raw: &str) -> DocumentFile {
             continue;
         }
 
+        // Standard VS Code / Jupytext / Spyder `# %%` Python cell marker (without `[type]`)
+        if trimmed == "# %%" || trimmed.starts_with("# %% ") {
+            if cur_id.is_none() {
+                flush_preamble(&mut cells, &mut preamble_lines);
+            } else {
+                flush(
+                    &mut cells,
+                    &mut cur_id,
+                    &cur_type,
+                    &mut cur_out,
+                    &mut cur_lines,
+                );
+            }
+            cur_type = CellType::Py;
+            cur_id = Some(format!("c{}", cells.len() + 1));
+            cur_out = None;
+            continue;
+        }
+
         if cur_id.is_some() {
             match cur_type {
                 CellType::Py => cur_lines.push(line.to_string()),
@@ -186,16 +227,22 @@ pub fn parse_document(raw: &str) -> DocumentFile {
                     }
                 }
             }
+        } else {
+            preamble_lines.push(line.to_string());
         }
     }
 
-    flush(
-        &mut cells,
-        &mut cur_id,
-        &cur_type,
-        &mut cur_out,
-        &mut cur_lines,
-    );
+    if cur_id.is_some() {
+        flush(
+            &mut cells,
+            &mut cur_id,
+            &cur_type,
+            &mut cur_out,
+            &mut cur_lines,
+        );
+    } else {
+        flush_preamble(&mut cells, &mut preamble_lines);
+    }
 
     DocumentFile {
         dependencies,
@@ -823,5 +870,57 @@ ok = True
         let non_array = serde_json::json!({ "cells": "not-an-array" }).to_string();
         let err2 = import_ipynb(&non_array).expect_err("cells must be an array");
         assert!(err2.contains("cells"));
+    }
+
+    #[test]
+    fn parses_plain_python_file_without_cell_markers() {
+        let raw = "\
+import os
+
+RANDOM_STATE = 42
+
+def get_data(path: str):
+    return os.path.abspath(path)
+";
+        let doc = parse_document(raw);
+        assert!(doc.dependencies.is_empty());
+        assert_eq!(doc.cells.len(), 1);
+        assert_eq!(doc.cells[0].id, "c1");
+        assert_eq!(doc.cells[0].cell_type, CellType::Py);
+        assert!(doc.cells[0].content.contains("RANDOM_STATE = 42"));
+        assert!(doc.cells[0].content.contains("def get_data(path: str):"));
+    }
+
+    #[test]
+    fn parses_preamble_standard_percent_and_markdown_markers() {
+        let raw = "\
+# /// script
+# dependencies = [\"pandas\"]
+# ///
+
+import pandas as pd
+
+# %% [markdown]
+# # Exploratory Analysis
+
+# %%
+df = pd.DataFrame({'a': [1, 2]})
+df.head()
+";
+        let doc = parse_document(raw);
+        assert_eq!(doc.dependencies, vec!["pandas"]);
+        assert_eq!(doc.cells.len(), 3);
+
+        assert_eq!(doc.cells[0].cell_type, CellType::Py);
+        assert_eq!(doc.cells[0].content, "import pandas as pd");
+
+        assert_eq!(doc.cells[1].cell_type, CellType::Md);
+        assert_eq!(doc.cells[1].content, "# Exploratory Analysis");
+
+        assert_eq!(doc.cells[2].cell_type, CellType::Py);
+        assert_eq!(
+            doc.cells[2].content,
+            "df = pd.DataFrame({'a': [1, 2]})\ndf.head()"
+        );
     }
 }

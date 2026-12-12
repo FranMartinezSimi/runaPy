@@ -15,7 +15,11 @@ import {
   X,
 } from "lucide-react";
 import { formatBytes } from "../../lib/cells";
-import { buildDatasetVarHint, groupWorkspaceFiles } from "../../lib/files";
+import {
+  buildDatasetVarHint,
+  getFileBaseName,
+  groupWorkspaceFiles,
+} from "../../lib/files";
 import type { I18nKey } from "../../lib/i18n";
 import { useI18n } from "../../lib/i18nContext";
 import type { CellType, WorkspaceFile } from "../../types";
@@ -189,7 +193,7 @@ export function FilesDrawer({
       </div>
       {workspaceDir ? (
         <div className="folder-pill" title={workspaceDir}>
-          📁 {workspaceDir.split("/").pop() || workspaceDir}
+          📁 {getFileBaseName(workspaceDir)}
         </div>
       ) : (
         <div className="empty-hint">{t("files.emptyHint")}</div>
@@ -280,7 +284,10 @@ export function FilesDrawer({
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") {
                                   e.preventDefault();
-                                  void submitRename(f.path, f.name);
+                                  void submitRename(
+                                    f.path,
+                                    getFileBaseName(f.name)
+                                  );
                                 } else if (e.key === "Escape") {
                                   e.preventDefault();
                                   setRenamingPath(null);
@@ -291,7 +298,12 @@ export function FilesDrawer({
                               className="file-inline-icon ok"
                               title={t("files.saveRename")}
                               disabled={isBusy}
-                              onClick={() => void submitRename(f.path, f.name)}
+                              onClick={() =>
+                                void submitRename(
+                                  f.path,
+                                  getFileBaseName(f.name)
+                                )
+                              }
                             >
                               <Check size={11} />
                             </button>
@@ -382,7 +394,7 @@ export function FilesDrawer({
                               onClick={() => {
                                 setCreatingFile(false);
                                 setConfirmDeletePath(null);
-                                setRenameValue(f.name);
+                                setRenameValue(getFileBaseName(f.name));
                                 setRenamingPath(f.path);
                               }}
                             >

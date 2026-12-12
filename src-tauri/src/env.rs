@@ -215,42 +215,110 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     }
 }
 
-pub fn list_workspace_files(dir: &Path) -> Vec<Value> {
-    let mut items: Vec<(String, Value)> = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') || name == "__pycache__" || name == "node_modules" {
-                continue;
-            }
-            if path.is_file() {
-                let ext = path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-                let category = match ext.as_str() {
-                    "csv" | "parquet" | "xlsx" | "json" | "tsv" | "sqlite" | "db" | "duckdb" => {
-                        "dataset"
-                    }
-                    "py" | "ipynb" => "document",
-                    "pdf" | "html" | "png" | "svg" => "export",
-                    _ => "other",
-                };
-                let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
-                items.push((
-                    name.clone(),
-                    json!({
-                        "name": name,
-                        "path": path.to_string_lossy(),
-                        "category": category,
-                        "size_bytes": size,
-                    }),
-                ));
-            }
+fn should_skip_workspace_entry(name: &str, is_dir: bool) -> bool {
+    if name.starts_with('.') {
+        return true;
+    }
+    if is_dir {
+        matches!(
+            name,
+            "__pycache__"
+                | "node_modules"
+                | "venv"
+                | "env"
+                | "target"
+                | "dist"
+                | "build"
+                | "site-packages"
+                | "htmlcov"
+        )
+    } else {
+        false
+    }
+}
+
+fn collect_workspace_files_recursive(
+    root: &Path,
+    current: &Path,
+    depth: usize,
+    max_depth: usize,
+    max_files: usize,
+    items: &mut Vec<(String, Value)>,
+) {
+    if depth > max_depth || items.len() >= max_files {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(current) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if items.len() >= max_files {
+            break;
+        }
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() {
+            continue;
+        }
+        let is_dir = ft.is_dir();
+        if should_skip_workspace_entry(&name, is_dir) {
+            continue;
+        }
+        if is_dir {
+            collect_workspace_files_recursive(
+                root,
+                &path,
+                depth + 1,
+                max_depth,
+                max_files,
+                items,
+            );
+        } else if ft.is_file() {
+            let rel_name = path
+                .strip_prefix(root)
+                .ok()
+                .map(|rel| {
+                    rel.components()
+                        .map(|c| c.as_os_str().to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("/")
+                })
+                .unwrap_or(name);
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_lowercase();
+            let category = match ext.as_str() {
+                "csv" | "parquet" | "xlsx" | "json" | "tsv" | "sqlite" | "db" | "duckdb" => {
+                    "dataset"
+                }
+                "py" | "ipynb" => "document",
+                "pdf" | "html" | "png" | "svg" => "export",
+                _ => "other",
+            };
+            let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            items.push((
+                rel_name.clone(),
+                json!({
+                    "name": rel_name,
+                    "path": path.to_string_lossy(),
+                    "category": category,
+                    "size_bytes": size,
+                }),
+            ));
         }
     }
+}
+
+pub fn list_workspace_files(dir: &Path) -> Vec<Value> {
+    const MAX_DEPTH: usize = 4;
+    const MAX_FILES: usize = 500;
+    let mut items: Vec<(String, Value)> = Vec::new();
+    collect_workspace_files_recursive(dir, dir, 0, MAX_DEPTH, MAX_FILES, &mut items);
     items.sort_by(|(a, _), (b, _)| natural_cmp(a, b));
     items.into_iter().map(|(_, v)| v).collect()
 }
@@ -444,6 +512,42 @@ mod tests {
         assert!(!renamed.exists());
 
         let _ = std::fs::remove_file(&outside);
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn list_workspace_files_discovers_nested_datasets_and_skips_noise_dirs() {
+        let ws = std::env::temp_dir().join(format!(
+            "pyworkbench_nested_files_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&ws);
+        std::fs::create_dir_all(ws.join("datasets/raw")).unwrap();
+        std::fs::create_dir_all(ws.join("src")).unwrap();
+        std::fs::create_dir_all(ws.join("venv/lib")).unwrap();
+        std::fs::create_dir_all(ws.join("node_modules/pkg")).unwrap();
+
+        std::fs::write(ws.join("datasets/creditcard.csv"), "a,b\n1,2").unwrap();
+        std::fs::write(ws.join("datasets/raw/part_2.parquet"), "p2").unwrap();
+        std::fs::write(ws.join("datasets/raw/part_10.parquet"), "p10").unwrap();
+        std::fs::write(ws.join("src/config.py"), "X = 1\n").unwrap();
+        std::fs::write(ws.join("venv/lib/ignored.py"), "nope").unwrap();
+        std::fs::write(ws.join("node_modules/pkg/ignored.json"), "{}").unwrap();
+
+        let files = list_workspace_files(&ws);
+        let names: Vec<&str> = files.iter().filter_map(|v| v["name"].as_str()).collect();
+        assert_eq!(
+            names,
+            vec![
+                "datasets/creditcard.csv",
+                "datasets/raw/part_2.parquet",
+                "datasets/raw/part_10.parquet",
+                "src/config.py",
+            ]
+        );
+        assert_eq!(files[0]["category"], "dataset");
+        assert_eq!(files[3]["category"], "document");
+
         let _ = std::fs::remove_dir_all(&ws);
     }
 }

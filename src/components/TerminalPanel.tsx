@@ -159,6 +159,17 @@ function getXtermTheme(theme: ThemeId) {
   }
 }
 
+function resolveTerminalFontFamily(): string {
+  const fallback =
+    "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+  if (typeof window === "undefined") return fallback;
+  const raw = getComputedStyle(document.documentElement)
+    .getPropertyValue("--editor-font-family")
+    .trim();
+  if (!raw || raw.includes("var(")) return fallback;
+  return raw;
+}
+
 export function TerminalPanel({
   visible,
   height,
@@ -174,23 +185,35 @@ export function TerminalPanel({
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const spawnedRef = useRef<boolean>(false);
+  const exitedRef = useRef<boolean>(false);
   const cwdRef = useRef<string>(workspaceDir);
+  const themeRef = useRef<ThemeId>(theme);
+  const [hasOpened, setHasOpened] = useState(false);
   const [exited, setExited] = useState(false);
 
   cwdRef.current = workspaceDir;
+  themeRef.current = theme;
+  exitedRef.current = exited;
+
+  useEffect(() => {
+    if (visible && !hasOpened) {
+      setHasOpened(true);
+    }
+  }, [visible, hasOpened]);
 
   const spawnShell = async () => {
     const term = termRef.current;
     const fit = fitRef.current;
     if (!term || !fit) return;
     setExited(false);
+    exitedRef.current = false;
     try {
       fit.fit();
     } catch {
       // ignore if hidden
     }
-    const cols = term.cols || 80;
-    const rows = term.rows || 18;
+    const cols = Math.max(20, term.cols || 80);
+    const rows = Math.max(4, term.rows || 18);
     try {
       await invoke("pty_spawn", {
         cols,
@@ -198,7 +221,7 @@ export function TerminalPanel({
         cwd: cwdRef.current || null,
       });
       spawnedRef.current = true;
-      term.focus();
+      requestAnimationFrame(() => term.focus());
     } catch (e) {
       term.writeln(
         `\r\n\x1b[31m${t("terminal.spawnError", { err: String(e) })}\x1b[0m`
@@ -206,81 +229,124 @@ export function TerminalPanel({
     }
   };
 
-  // Initialize xterm instance once
+  // Lazy-initialize xterm ONLY once the terminal panel is actually visible (never inside display:none)
   useEffect(() => {
-    if (!hostRef.current) return;
-    const term = new Terminal({
-      fontFamily:
-        "var(--editor-font-family, 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace)",
-      fontSize: 12,
-      lineHeight: 1.35,
-      cursorBlink: true,
-      scrollback: 5000,
-      theme: getXtermTheme(theme),
-    });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(hostRef.current);
-
-    termRef.current = term;
-    fitRef.current = fit;
-
-    const dataDisp = term.onData((data) => {
-      invoke("pty_write", { data }).catch(() => {});
-    });
-
+    if (!hasOpened || !hostRef.current) return;
     let cancelled = false;
+    let initRafId = 0;
+    let resizeRafId = 0;
     let unlistenData: (() => void) | null = null;
     let unlistenExit: (() => void) | null = null;
+    let dataDisp: { dispose: () => void } | null = null;
+    let ro: ResizeObserver | null = null;
+    let term: Terminal | null = null;
 
-    listen<string>("pty-data", (ev) => {
-      if (!cancelled) term.write(ev.payload);
-    }).then((fn) => {
-      if (cancelled) fn();
-      else unlistenData = fn;
-    });
-
-    listen("pty-exit", () => {
-      if (!cancelled) {
-        setExited(true);
-        term.writeln("\r\n\x1b[90m[Sesión terminada — presioná ↻ para reiniciar]\x1b[0m");
-      }
-    }).then((fn) => {
-      if (cancelled) fn();
-      else unlistenExit = fn;
-    });
-
-    let rafId = 0;
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        if (!hostRef.current || hostRef.current.offsetHeight === 0) return;
-        try {
-          fit.fit();
-          if (spawnedRef.current) {
-            invoke("pty_resize", { cols: term.cols, rows: term.rows }).catch(() => {});
-          }
-        } catch {
-          // ignore
-        }
+    initRafId = requestAnimationFrame(() => {
+      if (cancelled || !hostRef.current) return;
+      const instance = new Terminal({
+        fontFamily: resolveTerminalFontFamily(),
+        fontSize: 12,
+        lineHeight: 1.35,
+        cursorBlink: true,
+        scrollback: 5000,
+        theme: getXtermTheme(themeRef.current),
       });
+      const fit = new FitAddon();
+      instance.loadAddon(fit);
+      instance.open(hostRef.current);
+
+      term = instance;
+      termRef.current = instance;
+      fitRef.current = fit;
+
+      dataDisp = instance.onData((data) => {
+        if (exitedRef.current) {
+          if (data === "\r" || data === "\n") {
+            instance.clear();
+            void spawnShell();
+          }
+          return;
+        }
+        invoke("pty_write", { data }).catch((err) => {
+          console.error("pty_write failed:", err);
+        });
+      });
+
+      ro = new ResizeObserver(() => {
+        cancelAnimationFrame(resizeRafId);
+        resizeRafId = requestAnimationFrame(() => {
+          if (
+            cancelled ||
+            !hostRef.current ||
+            hostRef.current.offsetHeight === 0 ||
+            hostRef.current.offsetWidth === 0
+          ) {
+            return;
+          }
+          try {
+            fit.fit();
+            if (spawnedRef.current) {
+              invoke("pty_resize", {
+                cols: instance.cols,
+                rows: instance.rows,
+              }).catch(() => {});
+            }
+          } catch {
+            // ignore
+          }
+        });
+      });
+      ro.observe(hostRef.current);
+
+      void (async () => {
+        try {
+          const [fnData, fnExit] = await Promise.all([
+            listen<string>("pty-data", (ev) => {
+              if (!cancelled) instance.write(ev.payload);
+            }),
+            listen("pty-exit", () => {
+              if (!cancelled) {
+                setExited(true);
+                exitedRef.current = true;
+                instance.writeln(
+                  `\r\n\x1b[90m[${t("terminal.exited")} — ${t("terminal.restartTitle")}]\x1b[0m`
+                );
+              }
+            }),
+          ]);
+          if (cancelled) {
+            fnData();
+            fnExit();
+            return;
+          }
+          unlistenData = fnData;
+          unlistenExit = fnExit;
+          await spawnShell();
+        } catch (err) {
+          if (!cancelled) {
+            instance.writeln(
+              `\r\n\x1b[31m${t("terminal.spawnError", { err: String(err) })}\x1b[0m`
+            );
+          }
+        }
+      })();
     });
-    ro.observe(hostRef.current);
 
     return () => {
       cancelled = true;
-      cancelAnimationFrame(rafId);
-      ro.disconnect();
-      dataDisp.dispose();
-      if (unlistenData) unlistenData();
-      if (unlistenExit) unlistenExit();
+      cancelAnimationFrame(initRafId);
+      cancelAnimationFrame(resizeRafId);
+      ro?.disconnect();
+      dataDisp?.dispose();
+      unlistenData?.();
+      unlistenExit?.();
       invoke("pty_kill").catch(() => {});
-      term.dispose();
+      term?.dispose();
       termRef.current = null;
       fitRef.current = null;
       spawnedRef.current = false;
     };
-  }, []);
+  }, [hasOpened]);
 
   // Update theme live
   useEffect(() => {
@@ -289,13 +355,11 @@ export function TerminalPanel({
     }
   }, [theme]);
 
-  // Lazy spawn on first open, fit + focus on subsequent opens
+  // Fit + focus whenever terminal is re-shown
   useEffect(() => {
-    if (!visible) return;
-    const timer = setTimeout(() => {
-      if (!spawnedRef.current) {
-        void spawnShell();
-      } else if (fitRef.current && termRef.current) {
+    if (!visible || !spawnedRef.current) return;
+    const raf = requestAnimationFrame(() => {
+      if (fitRef.current && termRef.current) {
         try {
           fitRef.current.fit();
           invoke("pty_resize", {
@@ -307,12 +371,12 @@ export function TerminalPanel({
           // ignore
         }
       }
-    }, 30);
-    return () => clearTimeout(timer);
+    });
+    return () => cancelAnimationFrame(raf);
   }, [visible]);
 
   const shortDir = workspaceDir
-    ? workspaceDir.split("/").filter(Boolean).slice(-2).join("/")
+    ? workspaceDir.split(/[\\/]/).filter(Boolean).slice(-2).join("/")
     : "~";
 
   const handleLaunchAiInTerminal = async () => {
@@ -324,13 +388,25 @@ export function TerminalPanel({
     termRef.current?.focus();
   };
 
+  if (!hasOpened && !visible) {
+    return null;
+  }
+
   return (
     <div
       className="terminal-dock"
-      style={{
-        height: `${height}px`,
-        display: visible ? "flex" : "none",
-      }}
+      style={
+        visible
+          ? { height: `${height}px` }
+          : {
+              height: 0,
+              minHeight: 0,
+              overflow: "hidden",
+              visibility: "hidden",
+              borderTop: "none",
+              pointerEvents: "none",
+            }
+      }
     >
       <div
         className="terminal-resize-handle"
@@ -381,7 +457,12 @@ export function TerminalPanel({
           </button>
         </div>
       </div>
-      <div className="terminal-body" ref={hostRef} />
+      <div
+        className="terminal-body"
+        ref={hostRef}
+        onMouseDown={() => termRef.current?.focus()}
+        onClick={() => termRef.current?.focus()}
+      />
     </div>
   );
 }

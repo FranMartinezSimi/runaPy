@@ -42,6 +42,20 @@ export function groupWorkspaceFiles(
   }));
 }
 
+export function getFileBaseName(nameOrPath: string): string {
+  const parts = nameOrPath.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? nameOrPath;
+}
+
+export function isPathInsideDir(filePath: string, rootDir: string): boolean {
+  if (!filePath || !rootDir) return false;
+  const normFile = filePath.replace(/\\/g, "/").replace(/\/+$/, "");
+  const normRoot = rootDir.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (!normRoot) return false;
+  return normFile === normRoot || normFile.startsWith(`${normRoot}/`);
+}
+
 export function buildDatasetVarHint(fileName: string): string {
-  return fileName.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_]/g, "_");
+  const base = getFileBaseName(fileName);
+  return base.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_]/g, "_");
 }

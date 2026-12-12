@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { createBlankDocumentCells } from "../lib/cells";
 import { buildHtmlReport } from "../lib/exportHtml";
+import { getFileBaseName, isPathInsideDir } from "../lib/files";
 import { translate } from "../lib/i18n";
 import { createDocumentTab, findTabByPath } from "../lib/tabs";
 import type {
@@ -149,7 +150,7 @@ export function useDocumentIO({
         } else {
           showToast(
             translate(settings.language, "toast.projectOpened", {
-              name: selected.split("/").pop() ?? selected,
+              name: getFileBaseName(selected),
             })
           );
         }
@@ -177,8 +178,14 @@ export function useDocumentIO({
         return;
       }
 
-      const parent = path.substring(0, path.lastIndexOf("/"));
-      const switchingFolder = Boolean(parent && workspaceDir && parent !== workspaceDir);
+      const lastSep = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+      const parent = lastSep > 0 ? path.substring(0, lastSep) : "";
+      const insideCurrentWorkspace = Boolean(
+        workspaceDir && isPathInsideDir(path, workspaceDir)
+      );
+      const switchingFolder = Boolean(
+        parent && workspaceDir && !insideCurrentWorkspace
+      );
 
       if (switchingFolder) {
         await invoke("reset_worker_memory").catch(() => {});
@@ -228,7 +235,7 @@ export function useDocumentIO({
       setDocPath(finalPath);
       setDirty(finalDirty);
 
-      if (parent && parent !== workspaceDir) {
+      if (parent && !insideCurrentWorkspace) {
         const list = await invoke<WorkspaceFile[]>("set_workspace_dir", {
           dir: parent,
         });
@@ -241,7 +248,7 @@ export function useDocumentIO({
       } else {
         showToast(
           translate(settings.language, "toast.openedInTab", {
-            name: path.split("/").pop() ?? path,
+            name: getFileBaseName(path),
           })
         );
       }
