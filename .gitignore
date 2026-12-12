@@ -53,3 +53,8 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# --- Graphify (grafo de conocimiento local) ---
+graphify-out/
+
+.archify/

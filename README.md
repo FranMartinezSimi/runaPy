@@ -282,7 +282,7 @@ Files: [`src/components/CodeCellEditor.tsx`](src/components/CodeCellEditor.tsx),
 - **3-Layer Path Helper:** Navigable relative path completion inside quotes, `📎` cell path picker, and native OS Drag & Drop into cells.
 
 ### 5.7 On-Demand Suggestions via Your Local AI CLI
-Files: [`src-tauri/src/ai_cli.rs`](src-tauri/src/ai_cli.rs), [`src/lib/ghostText.ts`](src/lib/ghostText.ts), [`worker/runa_worker/ai_context.py`](worker/runa_worker/ai_context.py)
+Files: [`src-tauri/src/ai_cli/`](src-tauri/src/ai_cli/), [`src/lib/ghostText.ts`](src/lib/ghostText.ts), [`worker/runa_worker/ai_context.py`](worker/runa_worker/ai_context.py)
 
 Built with Unix restraint—no embedded models, no API keys in Runa, no chat sidebars:
 - **Strictly on-demand:** Zero background requests while typing. Triggered only via **`Alt + \`** (silent cursor completion) or **`Cmd + K` / `✦`** (single-line ephemeral prompt anchored to the current line; one-shot, no conversation state).
@@ -387,6 +387,17 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```bash
 pnpm tauri build
 ```
+
+---
+
+## Documentation for Contributors & AI Agents
+
+If you want to review the codebase, add a feature, or pair with an AI coding agent (Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Cursor, Zed), start here:
+
+- **[`AGENTS.md`](AGENTS.md)** — Quickstart map, non-negotiable architectural invariants, verification gates, and safe feature-extension recipes for AI agents and engineers.
+- **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** — Deep dive into the 3-layer architecture, POSIX process-group supervisor, notebook execution lifecycle, and module boundaries.
+- **[`docs/IPC_CONTRACTS.md`](docs/IPC_CONTRACTS.md)** — Complete specification of all Tauri commands, Tauri events, and UDS JSON-RPC 2.0 worker methods.
+- **[`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)** — Local environment setup, testing standards, cross-platform Rust hygiene, visual diagrams (`docs/diagrams/`), and release workflow.
 
 ---
 

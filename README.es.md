@@ -278,7 +278,7 @@ Archivos: [`src-tauri/src/worker.rs`](src-tauri/src/worker.rs), [`src-tauri/src/
 - **Aislamiento de memoria:** al abrir otra carpeta o cambiar de archivo, Runa resetea el namespace del worker y limpia el estado de variables/conexiones en React para evitar fugas entre proyectos.
 
 ### 5.5 Compatibilidad con notebooks de Colab / Jupyter (`!pip`, `%magics`)
-Archivo: [`worker/main.py`](worker/main.py)
+Archivo: [`worker/runa_worker/magics.py`](worker/runa_worker/magics.py)
 
 Antes de pasar el código a `ast.parse()`, el worker reescribe línea por línea (preservando **1:1 los números de línea** para tracebacks exactos y respetando strings multilínea `"""..."""`):
 
@@ -300,7 +300,7 @@ Archivos: [`src/components/CodeCellEditor.tsx`](src/components/CodeCellEditor.ts
 - **Calidad de vida:** `Tab` acepta autocompletado (o ghost-text, o indenta), `Cmd+/` comenta/descomenta, `Cmd+D` multi-cursor, `Cmd+F` buscar y reemplazar dentro de la celda, `Alt+↑/↓` mover líneas, `Shift+Alt+↓` duplicar línea, resaltado de línea activa y de ocurrencias de la selección.
 
 ### 5.7 Sugerencias bajo demanda con tu CLI de IA local
-Archivos: [`src-tauri/src/ai_cli.rs`](src-tauri/src/ai_cli.rs), [`src/lib/ghostText.ts`](src/lib/ghostText.ts), [`worker/runa_worker/ai_context.py`](worker/runa_worker/ai_context.py)
+Archivos: [`src-tauri/src/ai_cli/`](src-tauri/src/ai_cli/), [`src/lib/ghostText.ts`](src/lib/ghostText.ts), [`worker/runa_worker/ai_context.py`](worker/runa_worker/ai_context.py)
 
 Diseñado bajo filosofía Unix sin añadir chats invasivos ni API keys dentro de Runa:
 - **100% bajo demanda:** cero peticiones en segundo plano al escribir. Se invoca solo con **`Alt + \`** (completado silencioso en el cursor) o **`Cmd + K` / botón `✦`** (cajita efímera de 1 línea anclada a la línea actual; 1 disparo, sin historial de chat).
@@ -321,7 +321,7 @@ Archivos: [`src-tauri/src/pty.rs`](src-tauri/src/pty.rs), [`src/components/Termi
 
 ## Interfaz y flujo de trabajo
 
-- **Menú nativo de macOS (`src-tauri/src/lib.rs`):** `Runa`, `Archivo` (`Nuevo`, `Abrir carpeta`, `Abrir archivo`, `Guardar`, `Guardar como`, `Exportar .ipynb`, `Exportar HTML`), `Edición` y `Ver`.
+- **Menú nativo del SO (`src-tauri/src/menu.rs`):** `Runa`, `Archivo` (`Nuevo`, `Abrir carpeta`, `Abrir archivo`, `Guardar`, `Guardar como`, `Exportar .ipynb`, `Exportar HTML`), `Edición` y `Ver`.
 - **Barra superior minimalista:** toggle del panel lateral, logo + nombre del archivo activo a la izquierda; switcher de layout con 3 íconos (`Solo Código` | `Código + Resultado` | `Solo Resultado`) a la derecha.
 - **Multi-pestaña compacta (`30px`):** abre varios `.py` / `.ipynb` de la misma carpeta compartiendo el worker en RAM (`0 ms` al cambiar de pestaña), indicador `•` de cambios sin guardar, `Cmd+W` o clic central para cerrar.
 - **Rail izquierdo y cajón redimensionable:**
@@ -420,7 +420,18 @@ pnpm tauri build
 ```
 Los artefactos se generan en:
 - `src-tauri/target/release/bundle/macos/Runa.app`
-- `src-tauri/target/release/bundle/dmg/Runa_0.1.0_aarch64.dmg`
+- `src-tauri/target/release/bundle/dmg/Runa_0.1.1_aarch64.dmg`
+
+---
+
+## Documentación para Contribuidores y Agentes de IA
+
+Si quieres revisar el código fuente, contribuir con una mejora o trabajar con un agente de programación (Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Cursor, Zed), parte por aquí:
+
+- **[`AGENTS.md`](AGENTS.md)** — Mapa rápido del repositorio, invariantes de bajo nivel no negociables, comandos de verificación y recetas para extender Runa sin romper contratos.
+- **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** — Diseño detallado de las 3 capas, supervisor POSIX por `PGID`, ciclo de ejecución sin Jupyter y límites entre módulos.
+- **[`docs/IPC_CONTRACTS.md`](docs/IPC_CONTRACTS.md)** — Especificación completa de comandos Tauri, eventos Tauri y protocolo UDS JSON-RPC 2.0 del worker Python.
+- **[`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)** — Setup local, disciplina de pruebas, reglas cross-platform en Rust, diagramas internos (`docs/diagrams/`) y flujo de releases.
 
 ---
 

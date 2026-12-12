@@ -12,6 +12,7 @@
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:worker": "uv run --project worker pytest -q worker/tests",
     "check": "pnpm test && pnpm build && pnpm test:rust && pnpm test:worker",
+    "prepare": "husky",
     "release": "node scripts/release.mjs",
     "tauri": "tauri"
   },
@@ -45,6 +46,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "husky": "^9.1.7",
     "typescript": "^5.8.2",
     "vite": "^6.2.2",
     "vitest": "^5.1.2"
