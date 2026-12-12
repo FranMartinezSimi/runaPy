@@ -50,10 +50,10 @@ pnpm tauri dev
 Every PR must pass **all three runtimes** plus strict Clippy linting with zero warnings:
 
 ```bash
-# Runs: Vitest (83) -> tsc + vite build -> Cargo test (49) -> Pytest (90)
+# Runs: Vitest (84) -> tsc + vite build -> Cargo test (52) -> Pytest (90)
 pnpm check
 
-# Strict Rust linting (CI runs this on BOTH macOS and Ubuntu 22.04)
+# Strict Rust linting (CI runs this on macOS, Ubuntu 22.04, and Windows)
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
 
@@ -101,12 +101,20 @@ We actively welcome **dependency graphs, Graphify exports, and internal flow dia
 
 ---
 
-## 6. Commit Style & Pull Requests
+## 6. Pull Request Policy & Anti-Slop Rules
 
-1. **Branch from `master`:** Use concise descriptive branch names (`feat/settings-modal`, `fix/ruff-f821-walrus`, `docs/graphify-flows`).
-2. **Conventional-style commits:** `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `ci:`.
-3. **Keep PRs focused:** One logical change per PR, accompanied by unit/regression tests for any bugfix or new edge case.
-4. **Checklist before requesting review:**
+Runa is maintained by a small team that values careful, minimal, low-level engineering over volume.
+
+1. **Open an issue first for non-trivial changes:** Before implementing a new feature, UI redesign, or large refactor, open an issue to align on scope and architecture. Unsolicited large PRs may be closed without review.
+2. **AI-assisted code is welcome; unreviewed AI slop is not:**
+   - You are personally accountable for **every line** in your diff. Do not submit code you have not read, understood, and tested yourself.
+   - Disclose material AI assistance in the PR description.
+   - PRs containing drive-by refactors, speculative abstractions, hallucinated APIs, weakened tests, or unverified LLM-generated patches will be **closed without review**.
+3. **Branch from `master`:** Use concise descriptive branch names (`feat/settings-modal`, `fix/ruff-f821-walrus`, `docs/graphify-flows`).
+4. **Conventional-style commits:** `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `ci:`.
+5. **Keep PRs focused:** One logical change per PR, accompanied by unit/regression tests for any bugfix or new edge case.
+6. **Checklist before requesting review:**
+   - [ ] Linked issue exists and was discussed (for non-trivial features or refactors).
    - [ ] `pnpm check` passes locally (Vitest + tsc/Vite + Cargo + Pytest).
    - [ ] `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` passes with 0 warnings.
    - [ ] `en.ts` and `es.ts` updated for any UI copy changes.

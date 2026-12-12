@@ -1,10 +1,15 @@
 ## Summary
 
-<!-- Describe what this PR changes and why. -->
+<!-- Describe what this PR changes, why it is needed, and how you tested it. -->
 
 ## Related Issue
 
-<!-- Closes #... -->
+<!-- Closes #... (Required for new features, UI changes, or non-trivial refactors — unsolicited large PRs may be closed without review.) -->
+
+## AI Assistance
+
+<!-- Disclose any material AI assistance used. You are personally responsible for understanding and verifying every line submitted; unreviewed AI-generated PRs will be closed without review. -->
+- [ ] No AI tools were used, OR I have personally read, understood, and tested every line of AI-assisted code in this diff.
 
 ## Verification Checklist
 
