@@ -4,29 +4,62 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub fn resolve_uv() -> String {
-    if let Ok(home) = std::env::var("HOME") {
-        for rel in [".local/bin/uv", ".cargo/bin/uv"] {
-            let p = PathBuf::from(&home).join(rel);
-            if p.exists() {
-                return p.to_string_lossy().to_string();
+    #[cfg(windows)]
+    {
+        if let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
+            for rel in [
+                ".local\\bin\\uv.exe",
+                ".cargo\\bin\\uv.exe",
+                "AppData\\Local\\Programs\\uv\\uv.exe",
+            ] {
+                let p = PathBuf::from(&home).join(rel);
+                if p.exists() {
+                    return p.to_string_lossy().to_string();
+                }
             }
         }
+        "uv.exe".to_string()
     }
-    for candidate in ["/opt/homebrew/bin/uv", "/usr/local/bin/uv", "uv"] {
-        if candidate == "uv" || Path::new(candidate).exists() {
-            return candidate.to_string();
+
+    #[cfg(not(windows))]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            for rel in [".local/bin/uv", ".cargo/bin/uv"] {
+                let p = PathBuf::from(&home).join(rel);
+                if p.exists() {
+                    return p.to_string_lossy().to_string();
+                }
+            }
         }
+        for candidate in ["/opt/homebrew/bin/uv", "/usr/local/bin/uv", "uv"] {
+            if candidate == "uv" || Path::new(candidate).exists() {
+                return candidate.to_string();
+            }
+        }
+        "uv".to_string()
     }
-    "uv".to_string()
 }
 
 pub fn find_existing_venv_python(dir: &Path) -> Option<PathBuf> {
-    for rel in [
+    #[cfg(windows)]
+    let candidates = [
+        ".venv/Scripts/python.exe",
+        "venv/Scripts/python.exe",
         ".venv/bin/python",
         ".venv/bin/python3",
         "venv/bin/python",
         "venv/bin/python3",
-    ] {
+    ];
+
+    #[cfg(not(windows))]
+    let candidates = [
+        ".venv/bin/python",
+        ".venv/bin/python3",
+        "venv/bin/python",
+        "venv/bin/python3",
+    ];
+
+    for rel in candidates {
         let p = dir.join(rel);
         if p.is_file() {
             return Some(p);
@@ -36,14 +69,17 @@ pub fn find_existing_venv_python(dir: &Path) -> Option<PathBuf> {
 }
 
 pub fn venv_has_worker_deps(venv_python: &Path) -> bool {
-    Command::new(venv_python)
-        .args(["-c", "import duckdb, pandas, matplotlib"])
+    let mut cmd = Command::new(venv_python);
+    cmd.args(["-c", "import duckdb, pandas, matplotlib"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    cmd.status().map(|s| s.success()).unwrap_or(false)
 }
 
 #[cfg(test)]

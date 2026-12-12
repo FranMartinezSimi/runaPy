@@ -40,34 +40,73 @@ impl PtyManager {
             })
             .map_err(|e| format!("No se pudo abrir PTY: {}", e))?;
 
-        let shell = std::env::var("SHELL")
-            .ok()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "/bin/zsh".to_string());
+        #[cfg(windows)]
+        let (shell, mut cmd) = {
+            let shell = std::env::var("COMSPEC")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "powershell.exe".to_string());
+            // Prefer PowerShell when available for a modern interactive shell
+            let chosen = if Path::new("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")
+                .is_file()
+            {
+                "powershell.exe".to_string()
+            } else {
+                shell
+            };
+            let cmd = CommandBuilder::new(&chosen);
+            (chosen, cmd)
+        };
 
-        let mut cmd = CommandBuilder::new(&shell);
-        // Login shell so ~/.zprofile / ~/.zshrc / Homebrew / uv / claude / gemini are in PATH
-        cmd.arg("-l");
+        #[cfg(not(windows))]
+        let (shell, mut cmd) = {
+            let shell = std::env::var("SHELL")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "/bin/zsh".to_string());
+            let mut cmd = CommandBuilder::new(&shell);
+            // Login shell so ~/.zprofile / ~/.zshrc / Homebrew / uv / claude / gemini are in PATH
+            cmd.arg("-l");
+            (shell, cmd)
+        };
+
         if cwd.is_dir() {
             cmd.cwd(cwd);
         }
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
 
-        // Prepend project .venv/bin (or venv/bin) if present
-        let venv_dir = if cwd.join(".venv").join("bin").is_dir() {
-            Some(cwd.join(".venv"))
-        } else if cwd.join("venv").join("bin").is_dir() {
-            Some(cwd.join("venv"))
-        } else {
-            None
+        // Prepend project .venv/Scripts (Windows) or .venv/bin (Unix) if present
+        #[cfg(windows)]
+        let (venv_dir, bin_subdir, path_sep) = {
+            let dir = if cwd.join(".venv").join("Scripts").is_dir() {
+                Some(cwd.join(".venv"))
+            } else if cwd.join("venv").join("Scripts").is_dir() {
+                Some(cwd.join("venv"))
+            } else {
+                None
+            };
+            (dir, "Scripts", ";")
         };
+
+        #[cfg(not(windows))]
+        let (venv_dir, bin_subdir, path_sep) = {
+            let dir = if cwd.join(".venv").join("bin").is_dir() {
+                Some(cwd.join(".venv"))
+            } else if cwd.join("venv").join("bin").is_dir() {
+                Some(cwd.join("venv"))
+            } else {
+                None
+            };
+            (dir, "bin", ":")
+        };
+
         if let Some(venv) = venv_dir {
-            let venv_bin = venv.join("bin");
+            let venv_bin = venv.join(bin_subdir);
             let current_path = std::env::var("PATH").unwrap_or_default();
             cmd.env(
                 "PATH",
-                format!("{}:{}", venv_bin.to_string_lossy(), current_path),
+                format!("{}{}{}", venv_bin.to_string_lossy(), path_sep, current_path),
             );
             cmd.env("VIRTUAL_ENV", venv.to_string_lossy().to_string());
         }

@@ -31,10 +31,9 @@ jobs:
           - label: Linux (x86_64 AppImage + deb)
             platform: ubuntu-22.04
             args: --bundles appimage,deb
-          # Uncomment once the Windows branch (Named Pipes / MSVC worker support) is merged:
-          # - label: Windows (x64 MSI + NSIS)
-          #   platform: windows-latest
-          #   args: --bundles msi,nsis
+          - label: Windows (x64 MSI + NSIS)
+            platform: windows-latest
+            args: --bundles msi,nsis
 
     runs-on: ${{ matrix.platform }}
 
@@ -101,6 +100,7 @@ jobs:
             Download the installer for your operating system:
             - **macOS (Apple Silicon M1–M4):** `Runa_*_aarch64.dmg`
             - **macOS (Intel):** `Runa_*_x64.dmg`
+            - **Windows (x64):** `Runa_*_x64-setup.exe` or `Runa_*_x64_en-US.msi`
             - **Linux (x86_64):** `.AppImage` or `.deb`
 
             > **Single prerequisite:** [`uv`](https://docs.astral.sh/uv/) installed on your system (`curl -LsSf https://astral.sh/uv/install.sh | sh`).

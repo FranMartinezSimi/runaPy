@@ -14,31 +14,41 @@ from .magics import preprocess_jupyter_magics
 _UNDEF_RE = re.compile(r"Undefined name `([^`]+)`")
 
 
+def _subprocess_kwargs() -> dict[str, Any]:
+    if os.name == "nt":
+        return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+    return {}
+
+
 def resolve_ruff() -> str | None:
     """Locate `ruff` in active venv, base worker venv, or system PATH."""
     candidates: list[str] = []
+    exe = "ruff.exe" if os.name == "nt" else "ruff"
+    scripts_dir = "Scripts" if os.name == "nt" else "bin"
 
-    # 1. Active interpreter's bin directory
+    # 1. Active interpreter's bin / Scripts directory
     exe_dir = os.path.dirname(os.path.abspath(sys.executable))
-    candidates.append(os.path.join(exe_dir, "ruff"))
+    candidates.append(os.path.join(exe_dir, exe))
 
-    # 2. Base worker .venv (sibling to runa_worker/ -> ../.venv/bin/ruff)
+    # 2. Base worker .venv (sibling to runa_worker/ -> ../.venv/{bin,Scripts}/ruff)
     worker_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    candidates.append(os.path.join(worker_root, ".venv", "bin", "ruff"))
+    candidates.append(os.path.join(worker_root, ".venv", scripts_dir, exe))
 
-    # 3. System PATH & standard macOS/Linux user locations
+    # 3. System PATH & standard OS user locations
     found = shutil.which("ruff")
     if found:
         candidates.append(found)
     home = os.path.expanduser("~")
     candidates.extend(
         [
-            os.path.join(home, ".local", "bin", "ruff"),
-            os.path.join(home, ".cargo", "bin", "ruff"),
-            "/opt/homebrew/bin/ruff",
-            "/usr/local/bin/ruff",
+            os.path.join(home, ".local", "bin", exe),
+            os.path.join(home, ".cargo", "bin", exe),
         ]
     )
+    if os.name == "nt":
+        candidates.append(os.path.join(home, "AppData", "Local", "Programs", "ruff", "ruff.exe"))
+    else:
+        candidates.extend(["/opt/homebrew/bin/ruff", "/usr/local/bin/ruff"])
 
     for c in candidates:
         if c and os.path.isfile(c):
@@ -115,6 +125,7 @@ def lint_code(
             capture_output=True,
             text=True,
             timeout=5,
+            **_subprocess_kwargs(),
         )
         raw_out = proc.stdout.strip()
         if not raw_out:
@@ -187,6 +198,7 @@ def format_code(code: str) -> dict[str, Any]:
             capture_output=True,
             text=True,
             timeout=5,
+            **_subprocess_kwargs(),
         )
         if proc.returncode == 0:
             return {"ok": True, "code": proc.stdout.rstrip("\n")}

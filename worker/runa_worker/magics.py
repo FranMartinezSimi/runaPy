@@ -10,17 +10,21 @@ import sys
 
 
 def resolve_uv() -> str | None:
-    """Locate the `uv` binary across PATH and standard macOS/Linux user locations."""
+    """Locate the `uv` binary across PATH and standard OS user locations."""
     found = shutil.which("uv")
     if found:
         return found
     home = os.path.expanduser("~")
-    for candidate in (
-        os.path.join(home, ".local", "bin", "uv"),
-        os.path.join(home, ".cargo", "bin", "uv"),
-        "/opt/homebrew/bin/uv",
-        "/usr/local/bin/uv",
-    ):
+    exe = "uv.exe" if os.name == "nt" else "uv"
+    candidates = [
+        os.path.join(home, ".local", "bin", exe),
+        os.path.join(home, ".cargo", "bin", exe),
+    ]
+    if os.name == "nt":
+        candidates.append(os.path.join(home, "AppData", "Local", "Programs", "uv", "uv.exe"))
+    else:
+        candidates.extend(["/opt/homebrew/bin/uv", "/usr/local/bin/uv"])
+    for candidate in candidates:
         if os.path.isfile(candidate):
             return candidate
     return None
@@ -109,11 +113,17 @@ def run_shell_magic(raw_cmd: str, uv_resolver=resolve_uv) -> None:
             exec_cmd = [sys.executable, "-m", "pip", *pip_args]
             print(f"$ python -m pip {' '.join(pip_args)}")
 
+        sub_kwargs = (
+            {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+            if os.name == "nt"
+            else {}
+        )
         proc = subprocess.run(
             exec_cmd,
             cwd=os.getcwd(),
             capture_output=True,
             text=True,
+            **sub_kwargs,
         )
         if proc.stdout:
             print(proc.stdout.rstrip())
@@ -127,12 +137,18 @@ def run_shell_magic(raw_cmd: str, uv_resolver=resolve_uv) -> None:
         importlib.invalidate_caches()
         return
 
+    sub_kwargs = (
+        {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+        if os.name == "nt"
+        else {}
+    )
     proc = subprocess.run(
         cmd,
         shell=True,
         cwd=os.getcwd(),
         capture_output=True,
         text=True,
+        **sub_kwargs,
     )
     if proc.stdout:
         print(proc.stdout.rstrip())

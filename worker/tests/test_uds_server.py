@@ -10,37 +10,62 @@ from pathlib import Path
 WORKER_MAIN = Path(__file__).resolve().parents[1] / "main.py"
 
 
-def _wait_for_socket(sock_path: Path, proc: subprocess.Popen, timeout: float = 10.0) -> None:
+def _pick_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _wait_for_endpoint(endpoint: str, proc: subprocess.Popen, timeout: float = 10.0) -> None:
+    is_tcp = endpoint.startswith("tcp://")
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             stderr = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
             raise RuntimeError(f"Worker exited early ({proc.returncode}): {stderr}")
-        if sock_path.exists():
+        if is_tcp:
+            host, port_s = endpoint[len("tcp://") :].rsplit(":", 1)
+            try:
+                with socket.create_connection((host, int(port_s)), timeout=0.5):
+                    return
+            except OSError:
+                pass
+        elif os.path.exists(endpoint):
             try:
                 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-                    s.connect(str(sock_path))
+                    s.connect(endpoint)
                 return
             except OSError:
                 pass
         time.sleep(0.05)
-    raise TimeoutError(f"Worker socket did not become ready at {sock_path}")
+    raise TimeoutError(f"Worker socket did not become ready at {endpoint}")
 
 
 def test_uds_jsonrpc_server_end_to_end():
-    # macOS AF_UNIX sun_path limit is 104 bytes; keep socket path short under /tmp
-    sock_path = Path(f"/tmp/runa_test_{os.getpid()}.sock")
-    if sock_path.exists():
-        sock_path.unlink()
+    is_windows = os.name == "nt"
+    if is_windows:
+        port = _pick_free_port()
+        endpoint = f"tcp://127.0.0.1:{port}"
+    else:
+        # macOS AF_UNIX sun_path limit is 104 bytes; keep socket path short under /tmp
+        sock_path = Path(f"/tmp/runa_test_{os.getpid()}.sock")
+        if sock_path.exists():
+            sock_path.unlink()
+        endpoint = str(sock_path)
+
     proc = subprocess.Popen(
-        [sys.executable, str(WORKER_MAIN), "--socket", str(sock_path)],
+        [sys.executable, str(WORKER_MAIN), "--socket", endpoint],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
     try:
-        _wait_for_socket(sock_path, proc)
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-            client.connect(str(sock_path))
+        _wait_for_endpoint(endpoint, proc)
+        if is_windows:
+            client = socket.create_connection(("127.0.0.1", port), timeout=5.0)
+        else:
+            client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            client.connect(endpoint)
+        with client:
             reader = client.makefile("r", encoding="utf-8")
             writer = client.makefile("w", encoding="utf-8")
 
@@ -109,11 +134,15 @@ def test_uds_jsonrpc_server_end_to_end():
             r_unk = rpc({"jsonrpc": "2.0", "id": 6, "method": "bogus_method"})
             assert r_unk["error"]["code"] == -32601
     finally:
-        proc.send_signal(signal.SIGTERM)
+        if is_windows:
+            proc.terminate()
+        else:
+            proc.send_signal(signal.SIGTERM)
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait(timeout=5)
 
-    assert not os.path.exists(sock_path)
+    if not is_windows:
+        assert not os.path.exists(endpoint)

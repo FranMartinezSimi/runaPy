@@ -1,14 +1,23 @@
 use crate::env;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+#[cfg(windows)]
+use tokio::net::TcpStream;
+#[cfg(unix)]
 use tokio::net::UnixStream;
 use tokio::sync::Mutex;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 const BASE_WORKER_DEPS: &[&str] = &[
     "duckdb",
@@ -37,13 +46,17 @@ pub struct WorkerSupervisor {
     python_version: Mutex<Option<String>>,
     active_project_dir: Mutex<Option<PathBuf>>,
     active_cwd: Mutex<Option<PathBuf>>,
+    #[cfg(unix)]
     socket_path: PathBuf,
+    #[cfg(windows)]
+    tcp_addr: Mutex<Option<String>>,
     worker_dir: PathBuf,
     next_id: AtomicU64,
 }
 
 impl WorkerSupervisor {
     pub fn new(worker_dir: PathBuf) -> Self {
+        #[cfg(unix)]
         let sock = PathBuf::from(format!(
             "/tmp/pyworkbench-{}.sock",
             uuid::Uuid::new_v4().simple()
@@ -55,15 +68,45 @@ impl WorkerSupervisor {
             python_version: Mutex::new(None),
             active_project_dir: Mutex::new(None),
             active_cwd: Mutex::new(None),
+            #[cfg(unix)]
             socket_path: sock,
+            #[cfg(windows)]
+            tcp_addr: Mutex::new(None),
             worker_dir,
             next_id: AtomicU64::new(1),
         }
     }
 
+    async fn is_endpoint_ready(&self) -> bool {
+        #[cfg(unix)]
+        {
+            self.socket_path.exists()
+        }
+        #[cfg(windows)]
+        {
+            self.pid.lock().await.is_some() && self.tcp_addr.lock().await.is_some()
+        }
+    }
+
+    async fn endpoint_display(&self) -> String {
+        #[cfg(unix)]
+        {
+            self.socket_path.to_string_lossy().to_string()
+        }
+        #[cfg(windows)]
+        {
+            self.tcp_addr
+                .lock()
+                .await
+                .as_ref()
+                .map(|a| format!("tcp://{}", a))
+                .unwrap_or_default()
+        }
+    }
+
     pub async fn set_cwd(&self, dir: PathBuf) {
         *self.active_cwd.lock().await = Some(dir.clone());
-        if self.socket_path.exists() {
+        if self.is_endpoint_ready().await {
             let _ = self
                 .rpc_raw("set_cwd", json!({ "path": dir.to_string_lossy() }))
                 .await;
@@ -91,9 +134,24 @@ impl WorkerSupervisor {
             }
         }
 
+        #[cfg(unix)]
         if self.socket_path.exists() {
             let _ = std::fs::remove_file(&self.socket_path);
         }
+
+        #[cfg(windows)]
+        let tcp_addr = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0")
+                .map_err(|e| format!("No se pudo asignar puerto TCP local: {}", e))?;
+            let port = listener
+                .local_addr()
+                .map_err(|e| format!("No se pudo leer puerto TCP local: {}", e))?
+                .port();
+            drop(listener);
+            let addr = format!("127.0.0.1:{}", port);
+            *self.tcp_addr.lock().await = Some(addr.clone());
+            addr
+        };
 
         let uv_bin = Self::resolve_uv();
         let worker_script = self.worker_dir.join("main.py");
@@ -131,9 +189,12 @@ impl WorkerSupervisor {
             c
         };
 
-        cmd.arg("--socket")
-            .arg(&self.socket_path)
-            .stdin(Stdio::null())
+        #[cfg(unix)]
+        cmd.arg("--socket").arg(&self.socket_path);
+        #[cfg(windows)]
+        cmd.arg("--socket").arg(format!("tcp://{}", tcp_addr));
+
+        cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
 
@@ -144,11 +205,17 @@ impl WorkerSupervisor {
         }
 
         // Put worker in its own POSIX Process Group so SIGINT/SIGKILL cleans all child processes
+        #[cfg(unix)]
         unsafe {
             cmd.pre_exec(|| {
                 libc::setpgid(0, 0);
                 Ok(())
             });
+        }
+
+        #[cfg(windows)]
+        {
+            cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
         let child = cmd
@@ -161,10 +228,16 @@ impl WorkerSupervisor {
             *self.pid.lock().await = Some(pid);
         }
 
-        // Wait up to 25s (first uv sync may take a few seconds) for UDS readiness
+        // Wait up to 25s (first uv sync may take a few seconds) for IPC readiness
         let mut ready = false;
         for _ in 0..250 {
-            if self.socket_path.exists() && UnixStream::connect(&self.socket_path).await.is_ok() {
+            #[cfg(unix)]
+            let ok =
+                self.socket_path.exists() && UnixStream::connect(&self.socket_path).await.is_ok();
+            #[cfg(windows)]
+            let ok = TcpStream::connect(&tcp_addr).await.is_ok();
+
+            if ok {
                 ready = true;
                 break;
             }
@@ -173,7 +246,7 @@ impl WorkerSupervisor {
 
         if !ready {
             self.kill().await;
-            return Err("El worker Python no respondió en el Unix Domain Socket.".to_string());
+            return Err("El worker Python no respondió en el socket local.".to_string());
         }
 
         let ping = self.rpc_raw("ping", json!({})).await?;
@@ -193,14 +266,13 @@ impl WorkerSupervisor {
     }
 
     pub async fn rpc(&self, method: &str, params: Value) -> Result<Value, String> {
-        if !self.socket_path.exists() {
+        if !self.is_endpoint_ready().await {
             self.start().await?;
         }
         self.rpc_raw(method, params).await
     }
 
     async fn rpc_raw(&self, method: &str, params: Value) -> Result<Value, String> {
-
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let payload = json!({
             "jsonrpc": "2.0",
@@ -209,9 +281,23 @@ impl WorkerSupervisor {
             "params": params,
         });
 
+        #[cfg(unix)]
         let mut stream = UnixStream::connect(&self.socket_path)
             .await
             .map_err(|e| format!("Error conectando al socket del worker: {}", e))?;
+
+        #[cfg(windows)]
+        let mut stream = {
+            let addr = self
+                .tcp_addr
+                .lock()
+                .await
+                .clone()
+                .ok_or_else(|| "El worker Python no está iniciado.".to_string())?;
+            TcpStream::connect(&addr)
+                .await
+                .map_err(|e| format!("Error conectando al worker en {}: {}", addr, e))?
+        };
 
         let mut line = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
         line.push('\n');
@@ -243,27 +329,48 @@ impl WorkerSupervisor {
     }
 
     pub async fn cancel(&self) -> Result<(), String> {
+        #[cfg(unix)]
         if let Some(pid) = *self.pid.lock().await {
             unsafe {
                 // Send SIGINT to the entire process group (-pid)
                 libc::kill(-(pid as i32), libc::SIGINT);
             }
         }
+        #[cfg(windows)]
+        {
+            self.kill().await;
+        }
         Ok(())
     }
 
     pub async fn kill(&self) {
         if let Some(pid) = self.pid.lock().await.take() {
+            #[cfg(unix)]
             unsafe {
                 libc::kill(-(pid as i32), libc::SIGKILL);
+            }
+            #[cfg(windows)]
+            {
+                let mut cmd = Command::new("taskkill");
+                cmd.args(["/PID", &pid.to_string(), "/T", "/F"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .creation_flags(CREATE_NO_WINDOW);
+                let _ = cmd.status();
             }
         }
         if let Some(mut child) = self.child.lock().await.take() {
             let _ = child.kill();
             let _ = child.wait();
         }
+        #[cfg(unix)]
         if self.socket_path.exists() {
             let _ = std::fs::remove_file(&self.socket_path);
+        }
+        #[cfg(windows)]
+        {
+            *self.tcp_addr.lock().await = None;
         }
         *self.worker_pid.lock().await = None;
         *self.python_version.lock().await = None;
@@ -273,9 +380,17 @@ impl WorkerSupervisor {
         let pgid = *self.pid.lock().await;
         let py_pid = *self.worker_pid.lock().await;
         let rss_pid = py_pid.or(pgid);
-        let (rss_mb, cpu_pct) = pgid
-            .map(Self::read_group_metrics)
-            .unwrap_or_else(|| (rss_pid.map(Self::read_rss_mb).unwrap_or(0.0), 0.0));
+        let (rss_mb, cpu_pct) = {
+            #[cfg(unix)]
+            {
+                pgid.map(Self::read_group_metrics)
+                    .unwrap_or_else(|| (rss_pid.map(Self::read_rss_mb).unwrap_or(0.0), 0.0))
+            }
+            #[cfg(windows)]
+            {
+                (rss_pid.map(Self::read_rss_mb).unwrap_or(0.0), 0.0)
+            }
+        };
         let env_label = match self.active_project_dir.lock().await.as_ref() {
             Some(p) => format!(
                 "Proyecto: {}",
@@ -284,16 +399,17 @@ impl WorkerSupervisor {
             None => "Base".to_string(),
         };
         WorkerStatus {
-            running: pgid.is_some() && self.socket_path.exists(),
+            running: pgid.is_some() && self.is_endpoint_ready().await,
             pid: rss_pid,
             python_version: self.python_version.lock().await.clone(),
             rss_mb,
             cpu_pct,
-            socket_path: self.socket_path.to_string_lossy().to_string(),
+            socket_path: self.endpoint_display().await,
             env_label,
         }
     }
 
+    #[cfg(unix)]
     fn read_group_metrics(pgid: u32) -> (f64, f64) {
         let out = Command::new("ps")
             .args(["-o", "rss=,%cpu=", "-g", &pgid.to_string()])
@@ -324,16 +440,48 @@ impl WorkerSupervisor {
     }
 
     fn read_rss_mb(pid: u32) -> f64 {
-        let out = Command::new("ps")
-            .args(["-o", "rss=", "-p", &pid.to_string()])
-            .output();
-        if let Ok(o) = out {
-            let s = String::from_utf8_lossy(&o.stdout);
-            if let Ok(kb) = s.trim().parse::<f64>() {
-                return (kb / 1024.0 * 10.0).round() / 10.0;
+        #[cfg(unix)]
+        {
+            let out = Command::new("ps")
+                .args(["-o", "rss=", "-p", &pid.to_string()])
+                .output();
+            if let Ok(o) = out {
+                let s = String::from_utf8_lossy(&o.stdout);
+                if let Ok(kb) = s.trim().parse::<f64>() {
+                    return (kb / 1024.0 * 10.0).round() / 10.0;
+                }
             }
+            0.0
         }
-        0.0
+        #[cfg(windows)]
+        {
+            let mut cmd = Command::new("tasklist");
+            cmd.args(["/FI", &format!("PID eq {}", pid), "/FO", "CSV", "/NH"])
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .creation_flags(CREATE_NO_WINDOW);
+            if let Ok(o) = cmd.output() {
+                let s = String::from_utf8_lossy(&o.stdout);
+                if let Some(mem_col) = s.lines().next().and_then(|line| line.rsplit("\",\"").next())
+                {
+                    let digits: String = mem_col.chars().filter(|c| c.is_ascii_digit()).collect();
+                    if let Ok(kb) = digits.parse::<f64>() {
+                        return (kb / 1024.0 * 10.0).round() / 10.0;
+                    }
+                }
+            }
+            0.0
+        }
+    }
+
+    fn uv_async_cmd(uv_bin: &str) -> tokio::process::Command {
+        #[allow(unused_mut)]
+        let mut cmd = tokio::process::Command::new(uv_bin);
+        #[cfg(windows)]
+        {
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        cmd
     }
 
     pub async fn install_package(&self, pkg: &str) -> Result<String, String> {
@@ -342,7 +490,7 @@ impl WorkerSupervisor {
 
         let output = if let Some(ref proj) = active_proj {
             if proj.join("pyproject.toml").exists() {
-                tokio::process::Command::new(&uv_bin)
+                Self::uv_async_cmd(&uv_bin)
                     .arg("add")
                     .arg("--project")
                     .arg(proj)
@@ -351,7 +499,7 @@ impl WorkerSupervisor {
                     .await
                     .map_err(|e| format!("Error ejecutando uv add: {}", e))?
             } else if let Some(venv_py) = Self::find_existing_venv_python(proj) {
-                tokio::process::Command::new(&uv_bin)
+                Self::uv_async_cmd(&uv_bin)
                     .arg("pip")
                     .arg("install")
                     .arg("--python")
@@ -361,7 +509,7 @@ impl WorkerSupervisor {
                     .await
                     .map_err(|e| format!("Error ejecutando uv pip install: {}", e))?
             } else {
-                tokio::process::Command::new(&uv_bin)
+                Self::uv_async_cmd(&uv_bin)
                     .arg("add")
                     .arg("--project")
                     .arg(&self.worker_dir)
@@ -371,7 +519,7 @@ impl WorkerSupervisor {
                     .map_err(|e| format!("Error ejecutando uv add: {}", e))?
             }
         } else {
-            tokio::process::Command::new(&uv_bin)
+            Self::uv_async_cmd(&uv_bin)
                 .arg("add")
                 .arg("--project")
                 .arg(&self.worker_dir)
@@ -397,7 +545,7 @@ impl WorkerSupervisor {
         let venv_py = Self::find_existing_venv_python(&project_dir)
             .ok_or_else(|| "No se encontró un binario python en .venv o venv".to_string())?;
 
-        let out = tokio::process::Command::new(&uv_bin)
+        let out = Self::uv_async_cmd(&uv_bin)
             .arg("pip")
             .arg("install")
             .arg("--python")
@@ -430,7 +578,7 @@ impl WorkerSupervisor {
         let py_ver = python_version.unwrap_or_else(|| "3.12".to_string());
 
         if !project_dir.join("pyproject.toml").exists() {
-            let init_out = tokio::process::Command::new(&uv_bin)
+            let init_out = Self::uv_async_cmd(&uv_bin)
                 .arg("init")
                 .arg("--bare")
                 .arg("--no-readme")
@@ -446,7 +594,7 @@ impl WorkerSupervisor {
             }
         }
 
-        let venv_out = tokio::process::Command::new(&uv_bin)
+        let venv_out = Self::uv_async_cmd(&uv_bin)
             .arg("venv")
             .arg("--python")
             .arg(&py_ver)
@@ -460,7 +608,7 @@ impl WorkerSupervisor {
             return Err(format!("uv venv falló: {}", err));
         }
 
-        let add_out = tokio::process::Command::new(&uv_bin)
+        let add_out = Self::uv_async_cmd(&uv_bin)
             .arg("add")
             .arg("--project")
             .arg(&project_dir)
@@ -505,7 +653,7 @@ impl WorkerSupervisor {
 
         self.kill().await;
 
-        let venv_out = tokio::process::Command::new(&uv_bin)
+        let venv_out = Self::uv_async_cmd(&uv_bin)
             .arg("venv")
             .arg("--python")
             .arg(&py_ver)
@@ -521,7 +669,7 @@ impl WorkerSupervisor {
         }
 
         if target_dir.join("pyproject.toml").exists() {
-            let sync_out = tokio::process::Command::new(&uv_bin)
+            let sync_out = Self::uv_async_cmd(&uv_bin)
                 .arg("sync")
                 .arg("--project")
                 .arg(&target_dir)
@@ -535,7 +683,7 @@ impl WorkerSupervisor {
                 return Err(format!("uv sync falló con Python {}: {}", py_ver, err));
             }
         } else if let Some(venv_py) = Self::find_existing_venv_python(&target_dir) {
-            let pip_out = tokio::process::Command::new(&uv_bin)
+            let pip_out = Self::uv_async_cmd(&uv_bin)
                 .arg("pip")
                 .arg("install")
                 .arg("--python")
@@ -564,7 +712,7 @@ impl WorkerSupervisor {
             *self.active_project_dir.lock().await = ready_env;
             self.kill().await;
             let _ = self.start().await;
-        } else if self.socket_path.exists() {
+        } else if self.is_endpoint_ready().await {
             // Even when staying on Base env, ALWAYS wipe previous project's RAM & DuckDB state
             let _ = self.rpc_raw("reset", json!({})).await;
         }
@@ -579,11 +727,23 @@ impl Drop for WorkerSupervisor {
     fn drop(&mut self) {
         if let Ok(mut pid_guard) = self.pid.try_lock() {
             if let Some(pid) = pid_guard.take() {
+                #[cfg(unix)]
                 unsafe {
                     libc::kill(-(pid as i32), libc::SIGKILL);
                 }
+                #[cfg(windows)]
+                {
+                    let mut cmd = Command::new("taskkill");
+                    cmd.args(["/PID", &pid.to_string(), "/T", "/F"])
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .creation_flags(CREATE_NO_WINDOW);
+                    let _ = cmd.status();
+                }
             }
         }
+        #[cfg(unix)]
         if self.socket_path.exists() {
             let _ = std::fs::remove_file(&self.socket_path);
         }
@@ -728,7 +888,7 @@ mod tests {
     fn resolve_uv_returns_non_empty_binary_path() {
         let uv = WorkerSupervisor::resolve_uv();
         assert!(!uv.trim().is_empty());
-        assert!(uv.ends_with("uv"));
+        assert!(uv.ends_with("uv") || uv.ends_with("uv.exe"));
     }
 
     #[test]
