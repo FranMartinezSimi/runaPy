@@ -17,6 +17,7 @@ permissions:
 jobs:
   publish-tauri:
     name: Build ${{ matrix.label }}
+    environment: release
     strategy:
       fail-fast: false
       matrix:
