@@ -406,15 +406,15 @@ uv sync --project worker
 pnpm tauri dev
 ```
 
-### 3. Full validation suite (`222 tests`)
+### 3. Full validation suite (`226 tests`)
 ```bash
-# Single command: runs Vitest (83) + tsc/vite build + Cargo test (49) + Pytest (90)
+# Single command: runs Vitest (84) + tsc/vite build + Cargo test (52) + Pytest (90)
 pnpm check
 
 # Or individually:
-pnpm test                                                          # 83 Vitest tests (src/lib/)
+pnpm test                                                          # 84 Vitest tests (src/lib/)
 pnpm build                                                         # tsc + vite build
-pnpm test:rust                                                     # 49 Cargo tests (src-tauri/)
+pnpm test:rust                                                     # 52 Cargo tests (src-tauri/)
 pnpm test:worker                                                   # 90 Pytest tests (worker/ + UDS E2E)
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
@@ -439,12 +439,14 @@ If you want to review the codebase, add a feature, or pair with an AI coding age
 
 ## Roadmap
 
-- [ ] **Native instrument visual redesign & typography engine:** bundled fallback monospace font, OS monospace/Nerd Font discovery, real ligature toggle, and independent Editor vs. Terminal font settings.
-- [ ] **Dedicated Settings window/modal (`Cmd+,`):** replace the narrow sidebar settings drawer with a spacious dedicated dialog.
-- [ ] **Bundled `uv` sidecar (`externalBin`):** zero external prerequisites on fresh machines.
-- [ ] **macOS code signing & notarization:** frictionless Gatekeeper installation.
-- [ ] **Native Windows support:** `.msi` installer and Named Pipes transport.
-- [ ] **Keychain DB credentials & external file-edit banner:** OS Keychain storage for Postgres/MySQL and non-destructive reload banner when an agent CLI edits the open `.py` file on disk.
+See the full milestone breakdown in **[`ROADMAP.md`](ROADMAP.md)**.
+
+- [x] **macOS code signing & notarization:** Apple Developer ID signed & notarized builds (`aarch64` + `x64`).
+- [x] **Native Windows support:** `x64` NSIS + MSI installers and loopback TCP worker transport.
+- [ ] **`v0.1.3` — Frictionless `0.1` polish:** IPython-compatible `display()`, external file-edit reload banner, and zero-prerequisite `uv` onboarding.
+- [ ] **`v0.2.0` — Engine v2 (Streaming + DAP Debugger + Decoupling):** async worker notifications, live `stdout`/`stderr` streaming, integrated DAP debugger (breakpoints, stepping, call stack, live DataFrame inspection), and standalone `runa-engine` package with adapter hooks.
+- [ ] **`v0.3.0` — Native Instrument UI, Typography, Settings & Git:** dedicated `Cmd+,` Settings modal, OS monospace/Nerd Font & ligatures engine, visual redesign, lightweight Git status/diff/history, and global workspace search.
+- [ ] **`v0.4.0` — Security & Distribution:** OS Keychain DB credentials, Tauri auto-updater, Homebrew Cask / Winget, optional interactive charts, and `runapy.app`.
 
 ---
 

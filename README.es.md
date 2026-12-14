@@ -437,15 +437,15 @@ uv sync --project worker
 pnpm tauri dev
 ```
 
-### 3. Suite completa de validación (`222 tests`)
+### 3. Suite completa de validación (`226 tests`)
 ```bash
-# Comando único: corre Vitest (83) + tsc/vite build + Cargo test (49) + Pytest (90)
+# Comando único: corre Vitest (84) + tsc/vite build + Cargo test (52) + Pytest (90)
 pnpm check
 
 # O por separado:
-pnpm test                                                          # 83 tests Vitest (src/lib/)
+pnpm test                                                          # 84 tests Vitest (src/lib/)
 pnpm build                                                         # tsc + vite build
-pnpm test:rust                                                     # 49 tests Cargo (src-tauri/)
+pnpm test:rust                                                     # 52 tests Cargo (src-tauri/)
 pnpm test:worker                                                   # 90 tests Pytest (worker/ + E2E UDS)
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
@@ -456,7 +456,7 @@ pnpm tauri build
 ```
 Los artefactos se generan en:
 - `src-tauri/target/release/bundle/macos/Runa.app`
-- `src-tauri/target/release/bundle/dmg/Runa_0.1.1_aarch64.dmg`
+- `src-tauri/target/release/bundle/dmg/Runa_0.1.2_aarch64.dmg`
 
 ---
 
@@ -473,11 +473,14 @@ Si quieres revisar el código fuente, contribuir con una mejora o trabajar con u
 
 ## Roadmap
 
-- [ ] **Empaquetado autónomo de `uv` (`externalBin` sidecar):** distribuir el `.dmg` / `.AppImage` sin requerir que el usuario tenga `uv` preinstalado.
-- [ ] **Firma y notarización macOS (Apple Developer ID):** instalación directa sin advertencias de Gatekeeper.
-- [ ] **Soporte Windows nativo:** builds `.msi` / Named Pipes en lugar de UDS (macOS `aarch64`/`x86_64` y Linux `.AppImage`/`.deb` ya cuentan con pipeline automatizado en `.github/workflows/release.yml`).
-- [ ] **Persistencia segura de credenciales DB:** almacenamiento de contraseñas de PostgreSQL/MySQL en macOS Keychain / Secret Service.
-- [ ] **Auto-reload de archivos modificados externamente:** detectar cambios en el `.py` abierto cuando un agente CLI lo edita desde la terminal integrada (la lista de archivos ya se refresca en caliente).
+Consulta el desglose completo por hitos en **[`ROADMAP.md`](ROADMAP.md)**.
+
+- [x] **Firma y notarización macOS (Apple Developer ID):** instalación directa sin advertencias de Gatekeeper (`aarch64` + `x64`).
+- [x] **Soporte Windows nativo:** instaladores `x64` NSIS + MSI y transporte loopback TCP para el worker.
+- [ ] **`v0.1.3` — Cierre sin fricción de `0.1`:** `display()` compatible con IPython/Colab, banner de recarga ante cambios externos en disco y onboarding sin fricción de `uv`.
+- [ ] **`v0.2.0` — Motor v2 (Streaming + Debugger DAP + Desacoplamiento):** protocolo asíncrono con notificaciones push, streaming en vivo de `stdout`/`stderr`, debugger integrado sobre DAP (breakpoints, stepping, call stack e inspección de DataFrames en pausa) y extracción de `runa-engine` con capa de adaptadores.
+- [ ] **`v0.3.0` — Estética de Instrumento, Tipografía, Configuración y Git:** ventana dedicada de Configuración (`Cmd+,`), motor de fuentes del SO / Nerd Fonts + ligaduras, rediseño visual sobrio, Git integrado liviano (status, diff visual e historial) y búsqueda global.
+- [ ] **`v0.4.0` — Seguridad y Distribución:** credenciales DB en OS Keychain, auto-updater de Tauri, Homebrew Cask / Winget, gráficos interactivos opcionales y `runapy.app`.
 - [ ] **Puente MCP local solo-lectura (opcional):** exponer esquemas en RAM y último traceback al CLI que corre en la terminal integrada sin copiar ni pegar contexto.
 
 ---
