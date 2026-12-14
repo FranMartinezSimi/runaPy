@@ -49,6 +49,7 @@ Elevate the workbench into a calm, high-density engineering instrument:
 - [ ] **Dedicated Settings window/modal (`Cmd+,` / `Ctrl+,`):** replace the narrow sidebar settings drawer with a spacious, searchable configuration dialog.
 - [ ] **Typography engine:** OS monospace & Nerd Font discovery, bundled fallback monospace font, independent Editor vs. Terminal font settings, and a real font-ligatures toggle.
 - [ ] **Visual redesign ("native instrument"):** sharper visual hierarchy, refined spacing, and restrained chrome tailored for long coding/analysis sessions.
+- [ ] **Interactive Export Wizard (preview & cell curation):** select which cells to include, choose per-cell visibility (*code + output*, *output only*, or *omit*) with reproducible `# %%` export flags, live report preview, and export to standalone HTML, print-clean PDF, Markdown + images, or filtered `.ipynb` without Pandoc/LaTeX bloat.
 - [ ] **Lightweight Git integration:** workspace git status indicators, cell/file diff view for plain `.py` notebooks, and commit history viewer.
 - [ ] **Workspace navigation & search:** global search/replace (`Cmd+Shift+F`) and document cell outline for large notebooks.
 
@@ -58,7 +59,7 @@ Elevate the workbench into a calm, high-density engineering instrument:
 
 - [ ] **OS Keychain database credentials:** store PostgreSQL/MySQL secrets in macOS Keychain, Windows Credential Manager, or Linux Secret Service.
 - [ ] **Native auto-updater & package managers:** Tauri Updater (`latest.json` via GitHub Releases), Homebrew Cask (`brew install --cask runa`), and Winget manifest.
-- [ ] **Optional interactive charts & richer exports:** lightweight sandboxed HTML rendering (Plotly / Altair) and improved standalone HTML/PDF report export.
+- [ ] **Optional interactive charts:** lightweight sandboxed HTML rendering (Plotly / Altair) alongside static Matplotlib PNGs.
 - [ ] **Project home & sustainability:** `runapy.app` landing/docs site and optional GitHub Sponsors / `FUNDING.yml` support.
 
 ---

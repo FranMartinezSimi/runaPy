@@ -445,7 +445,7 @@ See the full milestone breakdown in **[`ROADMAP.md`](ROADMAP.md)**.
 - [x] **Native Windows support:** `x64` NSIS + MSI installers and loopback TCP worker transport.
 - [ ] **`v0.1.3` — Frictionless `0.1` polish:** IPython-compatible `display()`, external file-edit reload banner, and zero-prerequisite `uv` onboarding.
 - [ ] **`v0.2.0` — Engine v2 (Streaming + DAP Debugger + Decoupling):** async worker notifications, live `stdout`/`stderr` streaming, integrated DAP debugger (breakpoints, stepping, call stack, live DataFrame inspection), and standalone `runa-engine` package with adapter hooks.
-- [ ] **`v0.3.0` — Native Instrument UI, Typography, Settings & Git:** dedicated `Cmd+,` Settings modal, OS monospace/Nerd Font & ligatures engine, visual redesign, lightweight Git status/diff/history, and global workspace search.
+- [ ] **`v0.3.0` — Native Instrument UI, Typography, Export Wizard & Git:** dedicated `Cmd+,` Settings modal, OS monospace/Nerd Font & ligatures engine, visual redesign, interactive Export Wizard (cell selection + live preview to HTML/PDF/Markdown/filtered `.ipynb`), lightweight Git status/diff/history, and global workspace search.
 - [ ] **`v0.4.0` — Security & Distribution:** OS Keychain DB credentials, Tauri auto-updater, Homebrew Cask / Winget, optional interactive charts, and `runapy.app`.
 
 ---

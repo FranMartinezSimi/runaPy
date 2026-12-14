@@ -479,7 +479,7 @@ Consulta el desglose completo por hitos en **[`ROADMAP.md`](ROADMAP.md)**.
 - [x] **Soporte Windows nativo:** instaladores `x64` NSIS + MSI y transporte loopback TCP para el worker.
 - [ ] **`v0.1.3` — Cierre sin fricción de `0.1`:** `display()` compatible con IPython/Colab, banner de recarga ante cambios externos en disco y onboarding sin fricción de `uv`.
 - [ ] **`v0.2.0` — Motor v2 (Streaming + Debugger DAP + Desacoplamiento):** protocolo asíncrono con notificaciones push, streaming en vivo de `stdout`/`stderr`, debugger integrado sobre DAP (breakpoints, stepping, call stack e inspección de DataFrames en pausa) y extracción de `runa-engine` con capa de adaptadores.
-- [ ] **`v0.3.0` — Estética de Instrumento, Tipografía, Configuración y Git:** ventana dedicada de Configuración (`Cmd+,`), motor de fuentes del SO / Nerd Fonts + ligaduras, rediseño visual sobrio, Git integrado liviano (status, diff visual e historial) y búsqueda global.
+- [ ] **`v0.3.0` — Estética de Instrumento, Tipografía, Asistente de Exportación y Git:** ventana dedicada de Configuración (`Cmd+,`), motor de fuentes del SO / Nerd Fonts + ligaduras, rediseño visual sobrio, asistente interactivo de exportación (selección de celdas + vista previa a HTML/PDF/Markdown/`.ipynb` limpio), Git integrado liviano (status, diff visual e historial) y búsqueda global.
 - [ ] **`v0.4.0` — Seguridad y Distribución:** credenciales DB en OS Keychain, auto-updater de Tauri, Homebrew Cask / Winget, gráficos interactivos opcionales y `runapy.app`.
 - [ ] **Puente MCP local solo-lectura (opcional):** exponer esquemas en RAM y último traceback al CLI que corre en la terminal integrada sin copiar ni pegar contexto.
 
