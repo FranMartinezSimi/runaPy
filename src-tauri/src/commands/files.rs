@@ -8,6 +8,7 @@ use crate::worker::WorkerSupervisor;
 use crate::AppState;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 use tauri::State;
 
 #[tauri::command]
@@ -28,6 +29,23 @@ pub fn save_document(path: String, doc: DocumentFile) -> Result<(), String> {
         serialize_document(&doc)
     };
     std::fs::write(&path, text).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_file_mtime(path: String) -> Result<Option<u64>, String> {
+    let p = Path::new(&path);
+    match std::fs::metadata(p) {
+        Ok(meta) => {
+            let ms = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64);
+            Ok(ms)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -108,4 +126,26 @@ pub fn delete_workspace_file(state: State<'_, AppState>, path: String) -> Result
         .map_err(|e| e.to_string())?
         .clone();
     fs_delete_workspace_file(&dir, Path::new(&path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn get_file_mtime_returns_timestamp_and_none_for_missing() {
+        let dir = std::env::temp_dir().join(format!(
+            "runa_mtime_test_{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("script.py");
+        assert_eq!(get_file_mtime(file.to_string_lossy().to_string()).unwrap(), None);
+
+        std::fs::write(&file, "x = 1\n").unwrap();
+        let m1 = get_file_mtime(file.to_string_lossy().to_string()).unwrap();
+        assert!(m1.is_some() && m1.unwrap() > 0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

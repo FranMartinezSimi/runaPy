@@ -4,26 +4,15 @@ Runa follows a **systems-first** roadmap: stabilize the core runtime and IPC con
 
 ---
 
-## Shipped (`v0.1.0` – `v0.1.2`)
+## Shipped (`v0.1.0` – `v0.1.3`)
 
 - [x] **Custom Jupyter-less notebook engine:** isolated Python worker supervised by Rust over Unix Domain Socket (macOS/Linux) and loopback TCP `127.0.0.1` (Windows).
-- [x] **Plain `.py` (PEP 723) + bidirectional `.ipynb`:** git-friendly source files, `# %%` cell support, and plain `.py` module editing.
+- [x] **Plain `.py` (PEP 723) + bidirectional `.ipynb`:** git-friendly source files, `# %%` cell support, plain `.py` module editing, and IPython-compatible `display()` built-in.
 - [x] **Zero-copy DuckDB SQL cells:** query in-memory Pandas/Polars/Arrow DataFrames and local CSV/Parquet/XLSX files alongside Python.
 - [x] **Live Document View & Inspector:** side-by-side rendered report (Markdown, KaTeX LaTeX, tables, Matplotlib PNGs) with paginated table inspection.
-- [x] **Environment & package management:** 1-click `.venv` creation and package installs powered by `uv`, recursive workspace file tree, and process-tree CPU/RAM telemetry.
+- [x] **Environment & package management:** guided 1-click `uv` bootstrap on fresh machines, 1-click `.venv` creation and package installs, recursive workspace file tree, non-destructive external file-change reload banner, and process-tree CPU/RAM telemetry.
 - [x] **Integrated PTY terminal & BYO-CLI assistance:** interactive shell with active `.venv` + optional on-demand local CLI delegation (no invasive cloud copilot).
-- [x] **Cross-platform native releases:** macOS Apple Developer ID signed & notarized (`aarch64` / `x64`), Windows (`x64` NSIS + MSI), and Linux (`.tar.gz`, `.deb`, `.AppImage`), verified by 226 automated tests across 3 OSes.
-
----
-
-## `v0.1.3` — Frictionless `0.1` Polish
-
-Close the `0.1` series by removing day-one friction reported by early users:
-
-- [ ] **IPython-compatible `display()` built-in:** inject `display()` into `WorkerEngine.namespace` so imported Jupyter/Colab notebooks render rich outputs without `NameError`.
-- [ ] **External file-change banner:** detect when an external editor or terminal CLI modifies the currently open `.py` file on disk and offer a non-destructive reload/diff prompt.
-- [ ] **Zero-prerequisite `uv` onboarding:** bundle `uv` as an optional sidecar (`externalBin`) or guided 1-click bootstrap for non-technical users on fresh machines.
-- [ ] **Real-world stabilization:** bugfixes from early macOS, Windows, and Linux adopters.
+- [x] **Cross-platform native releases:** macOS Apple Developer ID signed & notarized (`aarch64` / `x64`), Windows (`x64` NSIS + MSI), and Linux (`.tar.gz`, `.deb`, `.AppImage`), verified by 229 automated tests across 3 OSes.
 
 ---
 

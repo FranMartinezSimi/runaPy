@@ -40,6 +40,75 @@ pub fn resolve_uv() -> String {
     }
 }
 
+/// Checks if `uv` is runnable on this machine and returns its version string if found.
+pub fn check_uv_version() -> Option<String> {
+    let uv = resolve_uv();
+    let mut cmd = Command::new(&uv);
+    cmd.arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let ver = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if ver.is_empty() {
+        None
+    } else {
+        Some(ver)
+    }
+}
+
+/// Installs Astral's `uv` using the official OS-native standalone installer.
+pub async fn install_uv_bootstrap() -> Result<String, String> {
+    #[cfg(unix)]
+    let output = tokio::process::Command::new("sh")
+        .args(["-c", "curl -LsSf https://astral.sh/uv/install.sh | sh"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .await
+        .map_err(|e| format!("Failed to launch uv installer: {}", e))?;
+
+    #[cfg(windows)]
+    let output = {
+        let mut cmd = tokio::process::Command::new("powershell");
+        cmd.args([
+            "-ExecutionPolicy",
+            "ByPass",
+            "-NoProfile",
+            "-Command",
+            "irm https://astral.sh/uv/install.ps1 | iex",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(0x08000000); // CREATE_NO_WINDOW
+        cmd.output()
+            .await
+            .map_err(|e| format!("Failed to launch uv installer: {}", e))?
+    };
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let detail = if !stderr.is_empty() { stderr } else { stdout };
+        return Err(format!("uv installer failed: {}", detail));
+    }
+
+    check_uv_version().ok_or_else(|| {
+        "uv installer finished, but `uv` was not found in PATH or ~/.local/bin. Please restart Runa."
+            .to_string()
+    })
+}
+
 pub fn find_existing_venv_python(dir: &Path) -> Option<PathBuf> {
     #[cfg(windows)]
     let candidates = [
@@ -549,5 +618,15 @@ mod tests {
         assert_eq!(files[3]["category"], "document");
 
         let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn check_uv_version_does_not_panic() {
+        // On developer/CI machines with uv installed this returns Some("uv ...");
+        // on bare machines it cleanly returns None without panicking.
+        let ver = check_uv_version();
+        if let Some(v) = ver {
+            assert!(v.to_lowercase().contains("uv"));
+        }
     }
 }

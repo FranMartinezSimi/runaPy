@@ -20,6 +20,7 @@ import { useAiCli } from "./hooks/useAiCli";
 import { useAppShortcuts } from "./hooks/useAppShortcuts";
 import { useCellExecution } from "./hooks/useCellExecution";
 import { useDocumentIO } from "./hooks/useDocumentIO";
+import { useExternalFileWatch } from "./hooks/useExternalFileWatch";
 import { useResizablePanes } from "./hooks/useResizablePanes";
 import { useTabs } from "./hooks/useTabs";
 import { useWorkerLifecycle } from "./hooks/useWorkerLifecycle";
@@ -178,8 +179,18 @@ export function App() {
     setEnvPyVersion: lifecycle.setEnvPyVersion,
     setEnvPrompt: lifecycle.setEnvPrompt,
     refreshFiles: refreshFilesProxy,
+    onDocumentSaved: (path) => syncDiskMtimeRef.current(path),
     showToast,
   });
+
+  const syncDiskMtimeRef = useRef<(path?: string | null) => void>(() => {});
+  const externalWatch = useExternalFileWatch({
+    docPath,
+    onReloadFromDisk: docIO.reloadDocumentFromPath,
+  });
+  syncDiskMtimeRef.current = (path) => {
+    void externalWatch.syncDiskMtime(path);
+  };
 
   const exec = useCellExecution({
     cells,
@@ -203,6 +214,7 @@ export function App() {
     refreshVars,
     markExecutableCellsStale,
     buildDocPayload: docIO.buildDocPayload,
+    onDocumentSaved: (path) => syncDiskMtimeRef.current(path),
     showToast,
   });
 
@@ -445,6 +457,66 @@ export function App() {
               onCloseTab={closeTab}
               onNewTab={docIO.createBlankDocument}
             />
+            {lifecycle.uvMissing && (
+              <div className="external-change-banner uv-bootstrap-banner" role="alert">
+                <span className="external-change-text">
+                  {translate(settings.language, "banner.uvMissing")}
+                </span>
+                <div className="external-change-actions">
+                  <button
+                    className="btn primary"
+                    disabled={lifecycle.uvInstalling}
+                    onClick={() => void lifecycle.handleInstallUv()}
+                  >
+                    {translate(
+                      settings.language,
+                      lifecycle.uvInstalling
+                        ? "banner.uvInstalling"
+                        : "banner.installUv"
+                    )}
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={lifecycle.uvInstalling}
+                    onClick={lifecycle.dismissUvBanner}
+                  >
+                    {translate(settings.language, "banner.dismiss")}
+                  </button>
+                </div>
+              </div>
+            )}
+            {externalWatch.externalChange && (
+              <div className="external-change-banner" role="status">
+                <span className="external-change-text">
+                  {translate(
+                    settings.language,
+                    dirty
+                      ? "banner.externalChangeDirty"
+                      : "banner.externalChangeClean",
+                    {
+                      name:
+                        externalWatch.externalChange.path
+                          .split(/[\\/]/)
+                          .pop() ?? externalWatch.externalChange.path,
+                    }
+                  )}
+                </span>
+                <div className="external-change-actions">
+                  <button
+                    className="btn primary"
+                    onClick={() => void externalWatch.reloadExternalChange()}
+                  >
+                    {translate(settings.language, "banner.reloadFromDisk")}
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={externalWatch.dismissExternalChange}
+                  >
+                    {translate(settings.language, "banner.keepMine")}
+                  </button>
+                </div>
+              </div>
+            )}
             {cells.length === 0 ? (
               <WelcomeScreen
                 onOpenFolder={docIO.handleOpenFolder}

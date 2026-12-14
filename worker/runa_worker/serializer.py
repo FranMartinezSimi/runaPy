@@ -147,7 +147,7 @@ def capture_figures() -> list[str]:
 
 
 def list_namespace_vars(namespace: dict[str, Any]) -> dict[str, Any]:
-    ignored = {"pd", "pl", "duckdb", "plt", "__builtins__"}
+    ignored = {"pd", "pl", "duckdb", "plt", "display", "__builtins__"}
     items: list[dict[str, Any]] = []
     for k, v in namespace.items():
         if k.startswith("_") or k in ignored:

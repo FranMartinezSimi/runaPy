@@ -237,3 +237,39 @@ pd.DataFrame({"a": [1, 2]})
         assert err["error"]["code"] == -32000
         assert "missing" in err["error"]["message"]
         assert "traceback" in err["error"]
+
+    def test_ipython_display_builtin_renders_dataframe_and_html(self, engine):
+        res = engine.run_python(
+            {
+                "code": (
+                    "df = pd.DataFrame({'x': [1, 2], 'y': [10, 20]})\n"
+                    "display('Summary header')\n"
+                    "display(df)\n"
+                )
+            }
+        )
+        assert res["ok"] is True
+        assert res["kind"] == "table"
+        assert res["total_rows"] == 2
+        assert "Summary header" in res["stdout"]
+
+        res_html = engine.run_python(
+            {
+                "code": (
+                    "class Card:\n"
+                    "    def _repr_html_(self): return '<p>OK</p>'\n"
+                    "display(Card())\n"
+                )
+            }
+        )
+        assert res_html["ok"] is True
+        assert res_html["kind"] == "html"
+        assert res_html["html_output"] == "<p>OK</p>"
+
+        # Hidden from user RAM variables and survives reset()
+        var_names = [v["name"] for v in engine.list_vars()["vars"]]
+        assert "display" not in var_names
+        engine.reset()
+        assert "display" in engine.namespace
+        lint_res = engine.lint({"code": "display(123)"})
+        assert [d for d in lint_res["diagnostics"] if d.get("code") == "F821"] == []

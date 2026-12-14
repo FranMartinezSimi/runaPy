@@ -37,6 +37,7 @@ interface UseCellExecutionOptions {
   refreshVars: () => Promise<void>;
   markExecutableCellsStale: () => void;
   buildDocPayload: () => DocumentFilePayload;
+  onDocumentSaved?: (path: string) => void;
   showToast: (msg: string) => void;
 }
 
@@ -62,6 +63,7 @@ export function useCellExecution({
   refreshVars,
   markExecutableCellsStale,
   buildDocPayload,
+  onDocumentSaved,
   showToast,
 }: UseCellExecutionOptions) {
   const [pkgBusy, setPkgBusy] = useState<string | null>(null);
@@ -169,6 +171,7 @@ export function useCellExecution({
           doc: buildDocPayload(),
         }).catch(() => {});
         setDirty(false);
+        onDocumentSaved?.(docPath);
       }
       if (advanceAfter && idx + 1 < cells.length) {
         setActiveId(cells[idx + 1].id);

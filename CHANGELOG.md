@@ -2,6 +2,14 @@
 
 All notable changes to **Runa** are documented in this file.
 
+## [v0.1.3] — 2026-12-14
+
+### Added
+- **IPython-compatible `display()` built-in:** injected directly into `WorkerEngine.namespace` (preserved across memory resets, hidden from user RAM vars, and recognized by Ruff lint without `F821`), so notebooks imported from Jupyter/Colab calling `display(df)` or `display(html_obj)` render natively without `NameError`.
+- **Non-destructive external file-change banner:** monitors the active `.py` file's disk `mtime` via `get_file_mtime` (on window focus and every 2.5s) and shows a banner to **Reload from disk** or **Keep my version** whenever an external editor or terminal AI CLI edits the open document.
+- **Guided 1-click `uv` bootstrap:** detects missing `uv` on startup via `check_uv_status` and offers a 1-click `install_uv` banner (official Astral standalone installer on macOS, Linux, and Windows) that automatically starts the worker once installed—keeping Runa's installers under 8 MB with zero manual terminal setup.
+- **Project roadmap & contributor guardrails:** added `ROADMAP.md` (Engine v2 + DAP debugger + Export Wizard + Git) and PR scope / anti-AI-slop policy in `docs/CONTRIBUTING.md` and `.github/PULL_REQUEST_TEMPLATE.md`.
+
 ## [v0.1.2] — 2026-12-12
 
 ### Added

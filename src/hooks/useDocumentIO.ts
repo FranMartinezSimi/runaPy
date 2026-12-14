@@ -50,6 +50,7 @@ interface UseDocumentIOOptions {
   setEnvPyVersion: React.Dispatch<React.SetStateAction<PythonVersionOption>>;
   setEnvPrompt: React.Dispatch<React.SetStateAction<EnvPromptState | null>>;
   refreshFiles: () => Promise<void>;
+  onDocumentSaved?: (path: string) => void;
   showToast: (msg: string) => void;
 }
 
@@ -81,6 +82,7 @@ export function useDocumentIO({
   setEnvPyVersion,
   setEnvPrompt,
   refreshFiles,
+  onDocumentSaved,
   showToast,
 }: UseDocumentIOOptions) {
   const buildDocPayload = (): DocumentFilePayload => ({
@@ -290,6 +292,7 @@ export function useDocumentIO({
       await invoke("save_document", { path: targetPath, doc: buildDocPayload() });
       setDocPath(targetPath);
       setDirty(false);
+      onDocumentSaved?.(targetPath);
       await refreshFiles();
       showToast(
         translate(settings.language, "toast.saved", {
@@ -356,11 +359,49 @@ export function useDocumentIO({
     }
   };
 
+  const reloadDocumentFromPath = async (path: string) => {
+    try {
+      const doc = await invoke<DocumentFilePayload>("load_document", { path });
+      const loadedCells: CellModel[] =
+        doc.cells.length > 0
+          ? doc.cells.map((c) => ({
+              id: c.id,
+              cell_type: c.cell_type,
+              out_var: c.out_var ?? undefined,
+              content: c.content,
+              status: c.cell_type === "md" ? "fresh" : "stale",
+              editingMd: false,
+            }))
+          : [{ id: "c1", cell_type: "py", content: "", status: "stale" }];
+
+      const finalDeps =
+        doc.dependencies.length > 0 ? doc.dependencies : [...dependencies];
+      setCells(loadedCells);
+      setDependencies(finalDeps);
+      setActiveId(loadedCells[0].id);
+      setPinnedId(null);
+      setInspectedVarOverride(null);
+      setDirty(false);
+      showToast(
+        translate(settings.language, "toast.reloadedFromDisk", {
+          name: getFileBaseName(path),
+        })
+      );
+    } catch (err) {
+      showToast(
+        translate(settings.language, "toast.fileOpenError", {
+          err: String(err),
+        })
+      );
+    }
+  };
+
   return {
     buildDocPayload,
     createBlankDocument,
     handleOpenFolder,
     openDocumentFromPath,
+    reloadDocumentFromPath,
     handleOpenFileDialog,
     handleSave,
     handleExportIpynb,

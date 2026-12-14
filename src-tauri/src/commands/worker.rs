@@ -250,3 +250,20 @@ pub async fn detach_db(state: State<'_, AppState>, alias: String) -> Result<Valu
 pub async fn list_connections(state: State<'_, AppState>) -> Result<Value, String> {
     state.worker.rpc("list_connections", json!({})).await
 }
+
+#[tauri::command]
+pub fn check_uv_status() -> Value {
+    let path = crate::env::resolve_uv();
+    let version = crate::env::check_uv_version();
+    json!({
+        "installed": version.is_some(),
+        "version": version,
+        "path": path,
+    })
+}
+
+#[tauri::command]
+pub async fn install_uv(state: State<'_, AppState>) -> Result<WorkerStatus, String> {
+    let _version = crate::env::install_uv_bootstrap().await?;
+    state.worker.start().await
+}

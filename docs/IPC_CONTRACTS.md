@@ -34,6 +34,8 @@ Whenever you add or modify a command, event, or RPC method, update both `src/typ
 | `bootstrap_existing_venv` | — | `WorkerStatus` | Installs missing core worker deps into existing `.venv`. |
 | `use_base_env` | — | `WorkerStatus` | Switches back to bundled Base environment. |
 | `check_project_env` | `{ dir? }` | `{ dir, has_venv, venv_ready, has_pyproject }` | Probes folder `.venv` status. |
+| `check_uv_status` | — | `{ installed, version?, path }` | Checks whether `uv` is runnable on the host. |
+| `install_uv` | — | `WorkerStatus` | Runs official OS-native `uv` bootstrap installer and starts the worker. |
 | `attach_db` | `{ alias, dbType, connStr, readOnly }` | `Value` | Attaches SQLite/Postgres/MySQL/DuckDB. |
 | `detach_db` | `{ alias }` | `Value` | Detaches external DB alias. |
 | `list_connections` | — | `{ connections: DbConnection[] }` | Lists attached external databases & tables. |
@@ -43,6 +45,7 @@ Whenever you add or modify a command, event, or RPC method, update both `src/typ
 | :--- | :--- | :--- | :--- |
 | `load_document` | `{ path }` | `DocumentFilePayload` | Parses `.py` (PEP 723) or imports `.ipynb`. |
 | `save_document` | `{ path, doc }` | `()` | Writes `.py` or exports `.ipynb`. |
+| `get_file_mtime` | `{ path }` | `number \| null` | File modification time in ms since Unix epoch (or `null` if missing). |
 | `save_text_file` | `{ path, content }` | `()` | Used for standalone HTML report export. |
 | `get_workspace_dir` | — | `string` | Active project folder path. |
 | `set_workspace_dir` | `{ dir }` | `WorkspaceFile[]` | Updates `cwd`, activates `.venv` if ready, lists files. |

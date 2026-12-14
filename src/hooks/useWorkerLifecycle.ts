@@ -48,11 +48,31 @@ export function useWorkerLifecycle({
   const [envPyVersion, setEnvPyVersion] = useState<PythonVersionOption>(
     () => loadSettings().defaultPythonVersion
   );
+  const [uvMissing, setUvMissing] = useState(false);
+  const [uvInstalling, setUvInstalling] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    invoke<{ installed: boolean; version?: string | null }>("check_uv_status")
+      .then((info) => {
+        if (!cancelled && !info.installed) {
+          setUvMissing(true);
+        }
+      })
+      .catch(() => {});
+
     invoke<WorkerStatus>("start_worker")
-      .then((s) => setWorker(s))
+      .then((s) => {
+        if (!cancelled) {
+          setWorker(s);
+          setUvMissing(false);
+        }
+      })
       .catch((err) => console.error("Worker init error:", err));
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -195,6 +215,23 @@ export function useWorkerLifecycle({
       .catch(() => {});
   };
 
+  const handleInstallUv = async () => {
+    setUvInstalling(true);
+    showToast(translate(language, "toast.installingUv"));
+    try {
+      const st = await invoke<WorkerStatus>("install_uv");
+      setWorker(st);
+      setUvMissing(false);
+      showToast(translate(language, "toast.uvInstalled"));
+    } catch (err) {
+      showToast(
+        translate(language, "toast.uvInstallError", { err: String(err) })
+      );
+    } finally {
+      setUvInstalling(false);
+    }
+  };
+
   return {
     worker,
     setWorker,
@@ -208,6 +245,10 @@ export function useWorkerLifecycle({
     setEnvPrompt,
     envPyVersion,
     setEnvPyVersion,
+    uvMissing,
+    uvInstalling,
+    dismissUvBanner: () => setUvMissing(false),
+    handleInstallUv,
     handleInitProjectEnv,
     handleBootstrapExistingVenv,
     handleUseBaseEnv,

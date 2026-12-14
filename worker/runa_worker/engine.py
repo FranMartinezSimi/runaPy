@@ -36,17 +36,29 @@ from .sql_engine import SqlSession
 
 class WorkerEngine:
     def __init__(self) -> None:
-        self.namespace: dict[str, Any] = {
-            "pd": pd,
-            "duckdb": duckdb,
-            "plt": plt,
-        }
-        if pl is not None:
-            self.namespace["pl"] = pl
+        self._displayed_objs: list[Any] = []
+        self.namespace: dict[str, Any] = self._build_default_namespace()
         self.sql = SqlSession()
         self._last_error: dict[str, str] | None = None
         self._active_sys_path_dir: str | None = None
         self._ensure_cwd_in_sys_path()
+
+    def _build_default_namespace(self) -> dict[str, Any]:
+        ns: dict[str, Any] = {
+            "pd": pd,
+            "duckdb": duckdb,
+            "plt": plt,
+            "display": self._display,
+        }
+        if pl is not None:
+            ns["pl"] = pl
+        return ns
+
+    def _display(self, *objs: Any, **_kwargs: Any) -> None:
+        """IPython-compatible display() hook for notebooks imported from Jupyter/Colab."""
+        for obj in objs:
+            if obj is not None:
+                self._displayed_objs.append(obj)
 
     def _ensure_cwd_in_sys_path(self) -> None:
         """Ensure os.getcwd() is at sys.path[0] so local .py modules import seamlessly."""
@@ -119,11 +131,14 @@ class WorkerEngine:
         error_type: str | None = None
         error_msg: str | None = None
         tb_str: str | None = None
+        self._displayed_objs = []
 
         try:
             self._ensure_cwd_in_sys_path()
             transformed = self._preprocess_jupyter_magics(code)
             self.namespace["__runa_shell__"] = self._run_shell_magic
+            if "display" not in self.namespace:
+                self.namespace["display"] = self._display
             tree = ast.parse(transformed, filename="<cell>", mode="exec")
             last_expr = None
             if tree.body and isinstance(tree.body[-1], ast.Expr):
@@ -148,6 +163,19 @@ class WorkerEngine:
                     )
                 elif result_var and result_var in self.namespace:
                     result_obj = self.namespace[result_var]
+
+            if self._displayed_objs:
+                displayed = list(self._displayed_objs)
+                if result_obj is None:
+                    chosen_idx = len(displayed) - 1
+                    for idx in range(len(displayed) - 1, -1, -1):
+                        obj = displayed[idx]
+                        if is_tabular(obj) or callable(getattr(obj, "_repr_html_", None)):
+                            chosen_idx = idx
+                            break
+                    result_obj = displayed.pop(chosen_idx)
+                for extra in displayed:
+                    stdout_buf.write(f"{extra}\n")
         except KeyboardInterrupt:
             error_type = "KeyboardInterrupt"
             error_msg = "Ejecución cancelada por el usuario"
@@ -311,10 +339,9 @@ class WorkerEngine:
         return build_ai_context(self.namespace, self.sql, self._last_error)
 
     def reset(self) -> dict[str, Any]:
+        self._displayed_objs = []
         self.namespace.clear()
-        self.namespace = {"pd": pd, "duckdb": duckdb, "plt": plt}
-        if pl is not None:
-            self.namespace["pl"] = pl
+        self.namespace = self._build_default_namespace()
         self._last_error = None
         self.sql.reset()
         plt.close("all")

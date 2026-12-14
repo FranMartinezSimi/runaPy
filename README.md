@@ -13,7 +13,7 @@
     <a href="https://github.com/FranMartinezSimi/runaPy/actions/workflows/ci.yml"><img src="https://github.com/FranMartinezSimi/runaPy/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/FranMartinezSimi/runaPy/releases"><img src="https://img.shields.io/github/v/release/FranMartinezSimi/runaPy?include_prereleases&style=flat-square&label=Release&color=3b82f6" alt="Release" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square&logo=gnu&logoColor=white" alt="License: GPL-3.0" /></a>
-    <img src="https://img.shields.io/badge/Tests-226%20passing-10b981?style=flat-square" alt="226 tests passing" />
+    <img src="https://img.shields.io/badge/Tests-229%20passing-10b981?style=flat-square" alt="229 tests passing" />
     <img src="https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS (Signed & Notarized)" />
     <img src="https://img.shields.io/badge/Windows-0078D6?style=flat-square&logo=windows11&logoColor=white" alt="Windows x64" />
     <img src="https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux x64" />
@@ -406,16 +406,16 @@ uv sync --project worker
 pnpm tauri dev
 ```
 
-### 3. Full validation suite (`226 tests`)
+### 3. Full validation suite (`229 tests`)
 ```bash
-# Single command: runs Vitest (84) + tsc/vite build + Cargo test (52) + Pytest (90)
+# Single command: runs Vitest (84) + tsc/vite build + Cargo test (54) + Pytest (91)
 pnpm check
 
 # Or individually:
 pnpm test                                                          # 84 Vitest tests (src/lib/)
 pnpm build                                                         # tsc + vite build
-pnpm test:rust                                                     # 52 Cargo tests (src-tauri/)
-pnpm test:worker                                                   # 90 Pytest tests (worker/ + UDS E2E)
+pnpm test:rust                                                     # 54 Cargo tests (src-tauri/)
+pnpm test:worker                                                   # 91 Pytest tests (worker/ + UDS E2E)
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
 
@@ -443,7 +443,7 @@ See the full milestone breakdown in **[`ROADMAP.md`](ROADMAP.md)**.
 
 - [x] **macOS code signing & notarization:** Apple Developer ID signed & notarized builds (`aarch64` + `x64`).
 - [x] **Native Windows support:** `x64` NSIS + MSI installers and loopback TCP worker transport.
-- [ ] **`v0.1.3` — Frictionless `0.1` polish:** IPython-compatible `display()`, external file-edit reload banner, and zero-prerequisite `uv` onboarding.
+- [x] **`v0.1.3` — Frictionless `0.1` polish:** IPython-compatible `display()`, external file-edit reload banner, and guided 1-click `uv` bootstrap.
 - [ ] **`v0.2.0` — Engine v2 (Streaming + DAP Debugger + Decoupling):** async worker notifications, live `stdout`/`stderr` streaming, integrated DAP debugger (breakpoints, stepping, call stack, live DataFrame inspection), and standalone `runa-engine` package with adapter hooks.
 - [ ] **`v0.3.0` — Native Instrument UI, Typography, Export Wizard & Git:** dedicated `Cmd+,` Settings modal, OS monospace/Nerd Font & ligatures engine, visual redesign, interactive Export Wizard (cell selection + live preview to HTML/PDF/Markdown/filtered `.ipynb`), lightweight Git status/diff/history, and global workspace search.
 - [ ] **`v0.4.0` — Security & Distribution:** OS Keychain DB credentials, Tauri auto-updater, Homebrew Cask / Winget, optional interactive charts, and `runapy.app`.
