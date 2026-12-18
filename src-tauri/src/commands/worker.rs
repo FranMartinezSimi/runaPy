@@ -3,7 +3,7 @@ use crate::worker::{WorkerStatus, WorkerSupervisor};
 use crate::AppState;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 #[tauri::command]
 pub async fn start_worker(state: State<'_, AppState>) -> Result<WorkerStatus, String> {
@@ -44,9 +44,69 @@ pub async fn run_sql(
 }
 
 #[tauri::command]
-pub async fn run_python(state: State<'_, AppState>, code: String) -> Result<Value, String> {
-    let raw = state.worker.rpc("run_python", json!({ "code": code })).await?;
+pub async fn run_python(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    code: String,
+    cell_id: Option<String>,
+    debug: Option<bool>,
+) -> Result<Value, String> {
+    let raw = state
+        .worker
+        .rpc_streaming(
+            "run_python",
+            json!({
+                "code": code,
+                "cell_id": cell_id,
+                "debug": debug.unwrap_or(false),
+            }),
+            |method, params| match method {
+                "worker/output" => {
+                    let _ = app.emit("worker-output", params);
+                }
+                "debug/stopped" => {
+                    let _ = app.emit("debug-stopped", params);
+                }
+                "debug/continued" => {
+                    let _ = app.emit("debug-continued", params);
+                }
+                _ => {}
+            },
+        )
+        .await?;
     Ok(normalize_cell_result(raw))
+}
+
+#[tauri::command]
+pub async fn debug_set_breakpoints(
+    state: State<'_, AppState>,
+    source_id: String,
+    lines: Vec<u32>,
+) -> Result<Value, String> {
+    state
+        .worker
+        .rpc(
+            "debug_set_breakpoints",
+            json!({ "source_id": source_id, "lines": lines }),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn debug_command(
+    state: State<'_, AppState>,
+    action: String,
+    expr: Option<String>,
+) -> Result<Value, String> {
+    state
+        .worker
+        .rpc("debug_command", json!({ "action": action, "expr": expr }))
+        .await
+}
+
+#[tauri::command]
+pub async fn debug_state(state: State<'_, AppState>) -> Result<Value, String> {
+    state.worker.rpc("debug_state", json!({})).await
 }
 
 #[tauri::command]

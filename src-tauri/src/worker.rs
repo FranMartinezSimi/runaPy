@@ -272,7 +272,34 @@ impl WorkerSupervisor {
         self.rpc_raw(method, params).await
     }
 
+    pub async fn rpc_streaming<F>(
+        &self,
+        method: &str,
+        params: Value,
+        on_notification: F,
+    ) -> Result<Value, String>
+    where
+        F: FnMut(&str, Value),
+    {
+        if !self.is_endpoint_ready().await {
+            self.start().await?;
+        }
+        self.rpc_streaming_raw(method, params, on_notification).await
+    }
+
     async fn rpc_raw(&self, method: &str, params: Value) -> Result<Value, String> {
+        self.rpc_streaming_raw(method, params, |_, _| {}).await
+    }
+
+    async fn rpc_streaming_raw<F>(
+        &self,
+        method: &str,
+        params: Value,
+        mut on_notification: F,
+    ) -> Result<Value, String>
+    where
+        F: FnMut(&str, Value),
+    {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let payload = json!({
             "jsonrpc": "2.0",
@@ -308,24 +335,43 @@ impl WorkerSupervisor {
         stream.flush().await.map_err(|e| e.to_string())?;
 
         let mut reader = BufReader::new(stream);
-        let mut resp_line = String::new();
-        reader
-            .read_line(&mut resp_line)
-            .await
-            .map_err(|e| format!("Error reading RPC response: {}", e))?;
+        loop {
+            let mut resp_line = String::new();
+            let n = reader
+                .read_line(&mut resp_line)
+                .await
+                .map_err(|e| format!("Error reading RPC response: {}", e))?;
+            if n == 0 {
+                return Err("Worker connection closed before sending a response".to_string());
+            }
+            let trimmed = resp_line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
 
-        let resp: Value = serde_json::from_str(&resp_line)
-            .map_err(|e| format!("Invalid JSON from worker: {}", e))?;
+            let msg: Value = serde_json::from_str(trimmed)
+                .map_err(|e| format!("Invalid JSON from worker: {}", e))?;
 
-        if let Some(err) = resp.get("error") {
-            let msg = err
-                .get("message")
-                .and_then(|m| m.as_str())
-                .unwrap_or("Unknown worker error");
-            return Err(msg.to_string());
+            // JSON-RPC 2.0 push notification (no `id` field, has `method`)
+            let has_id = msg.get("id").is_some_and(|v| !v.is_null());
+            if !has_id {
+                if let Some(notif_method) = msg.get("method").and_then(|m| m.as_str()) {
+                    let notif_params = msg.get("params").cloned().unwrap_or(Value::Null);
+                    on_notification(notif_method, notif_params);
+                    continue;
+                }
+            }
+
+            if let Some(err) = msg.get("error") {
+                let err_msg = err
+                    .get("message")
+                    .and_then(|m| m.as_str())
+                    .unwrap_or("Unknown worker error");
+                return Err(err_msg.to_string());
+            }
+
+            return Ok(msg.get("result").cloned().unwrap_or(Value::Null));
         }
-
-        Ok(resp.get("result").cloned().unwrap_or(Value::Null))
     }
 
     pub async fn cancel(&self) -> Result<(), String> {

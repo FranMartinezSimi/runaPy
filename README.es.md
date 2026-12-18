@@ -13,7 +13,7 @@
     <a href="https://github.com/FranMartinezSimi/runaPy/actions/workflows/ci.yml"><img src="https://github.com/FranMartinezSimi/runaPy/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/FranMartinezSimi/runaPy/releases"><img src="https://img.shields.io/github/v/release/FranMartinezSimi/runaPy?include_prereleases&style=flat-square&label=Release&color=3b82f6" alt="Release" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/Licencia-GPLv3-blue?style=flat-square&logo=gnu&logoColor=white" alt="Licencia: GPL-3.0" /></a>
-    <img src="https://img.shields.io/badge/Tests-229%20en%20verde-10b981?style=flat-square" alt="229 tests en verde" />
+    <img src="https://img.shields.io/badge/Tests-233%20en%20verde-10b981?style=flat-square" alt="233 tests en verde" />
     <img src="https://img.shields.io/badge/macOS-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS (Firmado y Notarizado)" />
     <img src="https://img.shields.io/badge/Windows-0078D6?style=flat-square&logo=windows11&logoColor=white" alt="Windows x64" />
     <img src="https://img.shields.io/badge/Linux-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux x64" />
@@ -437,16 +437,16 @@ uv sync --project worker
 pnpm tauri dev
 ```
 
-### 3. Suite completa de validación (`229 tests`)
+### 3. Suite completa de validación (`233 tests`)
 ```bash
-# Comando único: corre Vitest (84) + tsc/vite build + Cargo test (54) + Pytest (91)
+# Comando único: corre Vitest (84) + tsc/vite build + Cargo test (54) + Pytest (95)
 pnpm check
 
 # O por separado:
 pnpm test                                                          # 84 tests Vitest (src/lib/)
 pnpm build                                                         # tsc + vite build
 pnpm test:rust                                                     # 54 tests Cargo (src-tauri/)
-pnpm test:worker                                                   # 91 tests Pytest (worker/ + E2E UDS)
+pnpm test:worker                                                   # 95 tests Pytest (worker/ + E2E UDS)
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
 
@@ -456,7 +456,7 @@ pnpm tauri build
 ```
 Los artefactos se generan en:
 - `src-tauri/target/release/bundle/macos/Runa.app`
-- `src-tauri/target/release/bundle/dmg/Runa_0.1.3_aarch64.dmg`
+- `src-tauri/target/release/bundle/dmg/Runa_0.2.0_aarch64.dmg`
 
 ---
 
@@ -478,8 +478,8 @@ Consulta el desglose completo por hitos en **[`ROADMAP.md`](ROADMAP.md)**.
 - [x] **Firma y notarización macOS (Apple Developer ID):** instalación directa sin advertencias de Gatekeeper (`aarch64` + `x64`).
 - [x] **Soporte Windows nativo:** instaladores `x64` NSIS + MSI y transporte loopback TCP para el worker.
 - [x] **`v0.1.3` — Cierre sin fricción de `0.1`:** `display()` compatible con IPython/Colab, banner de recarga ante cambios externos en disco e instalación guiada de `uv` en 1 clic.
-- [ ] **`v0.2.0` — Motor v2 (Streaming + Debugger DAP + Desacoplamiento):** protocolo asíncrono con notificaciones push, streaming en vivo de `stdout`/`stderr`, debugger integrado sobre DAP (breakpoints, stepping, call stack e inspección de DataFrames en pausa) y extracción de `runa-engine` con capa de adaptadores.
-- [ ] **`v0.3.0` — Estética de Instrumento, Tipografía, Asistente de Exportación y Git:** ventana dedicada de Configuración (`Cmd+,`), motor de fuentes del SO / Nerd Fonts + ligaduras, rediseño visual sobrio, asistente interactivo de exportación (selección de celdas + vista previa a HTML/PDF/Markdown/`.ipynb` limpio), Git integrado liviano (status, diff visual e historial) y búsqueda global.
+- [x] **`v0.2.0` — Motor v2 (Streaming + Debugger DAP + Desacoplamiento):** protocolo asíncrono con notificaciones push, streaming en vivo de `stdout`/`stderr`, debugger integrado sobre DAP (breakpoints clickeables, stepping, panel lateral Run & Debug, locales con DataFrames y evaluador) y motor `runa-worker` desacoplado con adaptadores.
+- [ ] **`v0.3.0` — Motor Frontend Desacoplado, Estética de Instrumento, Asistente de Exportación y Git:** separar el modelo de documento del renderizador de vista (editor continuo de scripts/texto vs. celdas de notebook sobre el mismo archivo), ventana dedicada de Configuración (`Cmd+,`), motor de fuentes del SO / Nerd Fonts + ligaduras, asistente interactivo de exportación (selección de celdas + vista previa a HTML/PDF/Markdown/`.ipynb` limpio), Git integrado liviano (status, diff visual e historial) y búsqueda global.
 - [ ] **`v0.4.0` — Seguridad y Distribución:** credenciales DB en OS Keychain, auto-updater de Tauri, Homebrew Cask / Winget, gráficos interactivos opcionales y `runapy.app`.
 - [ ] **Puente MCP local solo-lectura (opcional):** exponer esquemas en RAM y último traceback al CLI que corre en la terminal integrada sin copiar ni pegar contexto.
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  Bug,
   Copy,
   Paperclip,
   Play,
@@ -15,7 +16,13 @@ import { buildPriorCellsContext } from "../lib/ghostText";
 import { useI18n } from "../lib/i18nContext";
 import { extractMissingPackage } from "../lib/pypi";
 import { collectPriorNotebookSymbols } from "../lib/pythonSymbols";
-import type { AppSettings, CellModel, CellType, ViewLayout } from "../types";
+import type {
+  AppSettings,
+  CellModel,
+  CellType,
+  DebugPausedState,
+  ViewLayout,
+} from "../types";
 
 interface CellsColumnProps {
   cells: CellModel[];
@@ -35,6 +42,7 @@ interface CellsColumnProps {
   onToggleConsole: (cellId: string) => void;
   onToggleStats: (cellId: string) => void;
   onRunCell: (cellId: string, advanceAfter?: boolean) => void;
+  onDebugCell?: (cellId: string) => void;
   onCycleCellType: (cellId: string) => void;
   onMoveCell: (cellId: string, dir: -1 | 1) => void;
   onDuplicateCell: (cellId: string) => void;
@@ -42,6 +50,9 @@ interface CellsColumnProps {
   onAddCell: (cellType: CellType, insertAt?: number) => void;
   onQuickInstall: (cellId: string, pkgName: string) => void;
   onInsertFilePath: (cellId: string) => void;
+  breakpointsByCell?: Record<string, number[]>;
+  debugPaused?: DebugPausedState | null;
+  onToggleBreakpoint?: (cellId: string, line: number) => void;
 }
 
 export function CellsColumn({
@@ -62,6 +73,7 @@ export function CellsColumn({
   onToggleConsole,
   onToggleStats,
   onRunCell,
+  onDebugCell,
   onCycleCellType,
   onMoveCell,
   onDuplicateCell,
@@ -69,6 +81,9 @@ export function CellsColumn({
   onAddCell,
   onQuickInstall,
   onInsertFilePath,
+  breakpointsByCell = {},
+  debugPaused = null,
+  onToggleBreakpoint,
 }: CellsColumnProps) {
   const { t } = useI18n();
   const [aiPromptSignals, setAiPromptSignals] = useState<Record<string, number>>(
@@ -268,16 +283,30 @@ export function CellsColumn({
                         OK
                       </button>
                     ) : (
-                      <button
-                        className={`run-btn ${cell.status === "stale" ? "stale" : ""}`}
-                        title={t("cells.runCell")}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onRunCell(cell.id);
-                        }}
-                      >
-                        <Play size={11} />
-                      </button>
+                      <>
+                        {cell.cell_type === "py" && onDebugCell && (
+                          <button
+                            className={`run-btn debug-run-btn ${(breakpointsByCell[cell.id]?.length ?? 0) > 0 ? "has-bp" : ""}`}
+                            title={t("cells.debugCell")}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDebugCell(cell.id);
+                            }}
+                          >
+                            <Bug size={11} />
+                          </button>
+                        )}
+                        <button
+                          className={`run-btn ${cell.status === "stale" ? "stale" : ""}`}
+                          title={t("cells.runCell")}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRunCell(cell.id);
+                          }}
+                        >
+                          <Play size={11} />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -335,6 +364,17 @@ export function CellsColumn({
                   showLineNumbers={settings.showLineNumbers}
                   wordWrap={settings.wordWrap}
                   lintStrict={settings.lintStrict}
+                  breakpoints={breakpointsByCell[cell.id] ?? []}
+                  pausedLine={
+                    debugPaused && debugPaused.cell_id === cell.id
+                      ? debugPaused.line
+                      : null
+                  }
+                  onToggleBreakpoint={
+                    onToggleBreakpoint
+                      ? (ln) => onToggleBreakpoint(cell.id, ln)
+                      : undefined
+                  }
                   onChange={(next) => onUpdateCellContent(cell.id, next)}
                   onRun={() => onRunCell(cell.id)}
                   onRunAndAdvance={() => onRunCell(cell.id, true)}
@@ -473,18 +513,6 @@ export function CellsColumn({
             </div>
           );
         })}
-      </div>
-
-      <div className="add-bar">
-        <button className="add-btn py" onClick={() => onAddCell("py")}>
-          + Python
-        </button>
-        <button className="add-btn sql" onClick={() => onAddCell("sql")}>
-          + SQL
-        </button>
-        <button className="add-btn md" onClick={() => onAddCell("md")}>
-          + Markdown
-        </button>
       </div>
     </main>
   );

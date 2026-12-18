@@ -16,7 +16,10 @@ Whenever you add or modify a command, event, or RPC method, update both `src/typ
 | `start_worker` | — | `WorkerStatus` | Starts worker if not running; idempotent. |
 | `get_worker_status` | — | `WorkerStatus` | Includes aggregated `rss_mb` and `cpu_pct` across PGID. |
 | `get_worker_rss` | — | `number` | Current RSS in MB. |
-| `run_python` | `{ code: string }` | `ExecutionResult` | Normalized via `normalize_cell_result`. |
+| `run_python` | `{ code: string, cellId?: string, debug?: boolean }` | `ExecutionResult` | Streaming RPC; `debug: true` runs under DAP debugger (`worker-output`, `debug-stopped`, `debug-continued`). |
+| `debug_set_breakpoints` | `{ sourceId, lines }` | `{ ok, source_id, lines }` | Registers 1-based breakpoints for a cell ID or file path. |
+| `debug_command` | `{ action, expr? }` | `{ ok, ... }` | DAP control (`continue` \| `next` \| `stepIn` \| `stepOut` \| `stop` \| `evaluate`). |
+| `debug_state` | — | `{ paused, ... }` | Returns current debugger pause state or registered breakpoints. |
 | `run_sql` | `{ sql, outVar, sampleLimit?, outputFormat? }` | `ExecutionResult` | `outputFormat`: `"pandas" \| "polars"`. |
 | `fetch_rows` | `{ varName, offset, limit, sortBy?, sortDir? }` | `ExecutionResult` | In-memory sort & pagination without re-running cell. |
 | `list_vars` | — | `WorkspaceVar[]` | Normalized via `normalize_vars_result`. |
@@ -82,6 +85,9 @@ Whenever you add or modify a command, event, or RPC method, update both `src/typ
 | `pty-exit` | `()` | `pty.rs` | `TerminalPanel.tsx` |
 | `ai-chunk` | `{ request_id: string, text: string }` | `ai_cli/mod.rs` | `src/lib/aiEvents.ts` |
 | `ai-done` | `{ request_id: string, ok: boolean, text: string, error?: string, provider: string }` | `ai_cli/mod.rs` | `src/lib/aiEvents.ts` |
+| `worker-output` | `{ stream: "stdout" \| "stderr", text: string, cell_id?: string }` | `commands/worker.rs` | `useCellExecution.ts` |
+| `debug-stopped` | `DebugPausedState` | `commands/worker.rs` | `useDebugger.ts` |
+| `debug-continued` | `{ cell_id?: string \| null, file: string }` | `commands/worker.rs` | `useDebugger.ts` |
 
 ---
 
@@ -101,4 +107,5 @@ Whenever you add or modify a command, event, or RPC method, update both `src/typ
   ```json
   { "jsonrpc": "2.0", "id": 1, "error": { "code": -32000, "message": "...", "traceback": "..." } }
   ```
-- **Supported methods:** `ping`, `run_python`, `run_sql`, `fetch_rows`, `list_vars`, `complete`, `lint`, `hover`, `format_python`, `ai_context`, `set_cwd`, `attach_db`, `detach_db`, `list_connections`, `reset`.
+- **Supported methods (Protocol `2.0`):** `ping`, `run_python`, `run_sql`, `fetch_rows`, `list_vars`, `complete`, `lint`, `hover`, `format_python`, `ai_context`, `set_cwd`, `attach_db`, `detach_db`, `list_connections`, `reset`, `debug_set_breakpoints`, `debug_command`, `debug_state`.
+- **Push notifications (no `"id"` field):** `worker/output`, `debug/stopped`, `debug/continued`.

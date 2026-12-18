@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { computeCellHash, createEmptyCell, isCellStale } from "../lib/cells";
 import { translate } from "../lib/i18n";
 import type {
@@ -68,13 +69,77 @@ export function useCellExecution({
 }: UseCellExecutionOptions) {
   const [pkgBusy, setPkgBusy] = useState<string | null>(null);
 
+  // Live stdout/stderr streaming while a Python cell is executing
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    listen<{ stream: "stdout" | "stderr"; text: string; cell_id?: string }>(
+      "worker-output",
+      (ev) => {
+        if (cancelled) return;
+        const { stream, text, cell_id } = ev.payload;
+        if (!text || !cell_id) return;
+        setCells((prev) =>
+          prev.map((c) => {
+            if (c.id !== cell_id) return c;
+            const prevRes: ExecutionResult = c.result ?? {
+              ok: true,
+              kind: "empty",
+              duration_ms: 0,
+              stdout: "",
+              stderr: "",
+            };
+            const nextStdout =
+              stream === "stdout" ? (prevRes.stdout ?? "") + text : prevRes.stdout ?? "";
+            const nextStderr =
+              stream === "stderr" ? (prevRes.stderr ?? "") + text : prevRes.stderr ?? "";
+            return {
+              ...c,
+              consoleExpanded: true,
+              result: {
+                ...prevRes,
+                stdout: nextStdout,
+                stderr: nextStderr,
+              },
+            };
+          })
+        );
+      }
+    )
+      .then((u) => {
+        if (cancelled) u();
+        else unlisten = u;
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [setCells]);
+
   const executeSingleCell = async (
     target: CellModel,
-    useSample: boolean
+    useSample: boolean,
+    debugMode = false
   ): Promise<boolean> => {
     const runHash = computeCellHash(target, useSample, settings);
     setCells((prev) =>
-      prev.map((c) => (c.id === target.id ? { ...c, status: "running" } : c))
+      prev.map((c) =>
+        c.id === target.id
+          ? {
+              ...c,
+              status: "running",
+              result: {
+                ok: true,
+                kind: "empty",
+                duration_ms: 0,
+                stdout: "",
+                stderr: "",
+              },
+            }
+          : c
+      )
     );
 
     try {
@@ -89,6 +154,8 @@ export function useCellExecution({
       } else {
         res = await invoke<ExecutionResult>("run_python", {
           code: target.content,
+          cellId: target.id,
+          debug: debugMode,
         });
       }
 
@@ -139,7 +206,8 @@ export function useCellExecution({
     cellId: string,
     sampleOverride?: boolean,
     advanceAfter = false,
-    forceUpstream = false
+    forceUpstream = false,
+    debugMode = false
   ) => {
     const idx = cells.findIndex((c) => c.id === cellId);
     if (idx === -1) return;
@@ -163,7 +231,7 @@ export function useCellExecution({
           upstreamChanged = true;
         }
       }
-      await executeSingleCell(target, useSample);
+      await executeSingleCell(target, useSample, debugMode);
       await refreshVars();
       if (settings.autoSaveOnRun && docPath) {
         await invoke("save_document", {

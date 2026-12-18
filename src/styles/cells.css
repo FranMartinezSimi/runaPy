@@ -169,6 +169,17 @@
   color: var(--accent-stale);
 }
 
+.debug-run-btn:hover {
+  border-color: rgba(245, 158, 11, 0.6);
+  color: #f59e0b;
+}
+
+.debug-run-btn.has-bp {
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.1);
+}
+
 .cell-crud {
   display: flex;
   align-items: center;

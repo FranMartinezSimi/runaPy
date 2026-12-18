@@ -47,7 +47,7 @@ flowchart TB
     subgraph PY["Worker — Python + DuckDB (uv)"]
         SRV["server.py<br/>AF_UNIX JSON-RPC 2.0 + SIGINT/SIGTERM"]
         ENG["engine.py<br/>WorkerEngine + AST Split + sys.path"]
-        SUB["magics.py · serializer.py · sql_engine.py<br/>completion.py · lint.py · hover.py · ai_context.py"]
+        SUB["magics.py · serializer.py · sql_engine.py · streaming.py<br/>debugger.py · adapters.py · completion.py · lint.py · hover.py · ai_context.py"]
         SRV --> ENG
         ENG --> SUB
     end
@@ -65,7 +65,9 @@ flowchart TB
 - **Pure logic lives in `src/lib/`** with zero React or Tauri side effects whenever possible so it can be unit-tested in milliseconds via Vitest (`src/lib/__tests__/`).
 - **Stateful workflows live in `src/hooks/`:**
   - `useTabs.ts` — Multi-tab document state (`tabs`, `activeTabId`, `selectTab`, `closeTab`, snapshot sync). All tabs in the same folder share the active Python worker (`0 ms` switch).
-  - `useCellExecution.ts` — Cell CRUD (`add`, `delete`, `move`, `duplicate`, `cycleType`, `updateContent`), stale-hash cascade (`computeCellHash`, `isCellStale`), execution (`runCell`, `runStaleCells`), reactive PyPI installs (`handleQuickInstall`), and table pagination (`loadTablePage`, `handleSortColumn`).
+  - `useCellExecution.ts` — Cell CRUD (`add`, `delete`, `move`, `duplicate`, `cycleType`, `updateContent`), stale-hash cascade (`computeCellHash`, `isCellStale`), execution (`runCell`, `runStaleCells`, `debug` mode), live `worker-output` streaming, reactive PyPI installs (`handleQuickInstall`), and table pagination (`loadTablePage`, `handleSortColumn`).
+  - `useDebugger.ts` — DAP debugger state (`breakpointsByCell`, `debugPaused`, `evalResult`), `debug-stopped` / `debug-continued` listeners, breakpoint toggling, and stepping/evaluation commands (`continue`, `next`, `stepIn`, `stepOut`, `stop`, `evaluate`).
+  - `useExternalFileWatch.ts` — Lightweight disk `mtime` polling (window `focus` + 2.5s interval) for non-destructive external file-change reload banners.
   - `useWorkspaceFiles.ts` — Hot workspace refresh (window `focus` + 2.5s lightweight poll while Files drawer or Terminal is open), workspace file CRUD (`create`, `rename`, `delete`), dataset picker, path insertion, and native OS drag-and-drop.
   - `useWorkerLifecycle.ts` — Worker startup, adaptive CPU/RAM metrics polling (`1s` while running, `3.5s` idle), `.venv` setup/bootstrap, Python version switching, RAM reset, and `SIGKILL` recovery.
   - `useDocumentIO.ts` — Open folder, open/save `.py` & `.ipynb`, tab deduplication, memory reset on folder switch, and standalone HTML report export.
@@ -86,7 +88,7 @@ flowchart TB
 ### Module Boundaries
 - `lib.rs` (~94 lines): Owns `AppState` (`worker`, `workspace_dir`, `pty`, `ai`), resource-to-`app_data_dir` worker sync on startup, native menu setup, and command registration.
 - `commands/`: Thin Tauri `#[tauri::command]` adapters grouped by domain (`worker.rs`, `files.rs`, `ai.rs`, `pty.rs`). Keep business logic out of `commands/`.
-- `worker.rs`: `WorkerSupervisor` manages the Python worker subprocess in its own POSIX process group (`setpgid(0, 0)`), routes JSON-RPC calls over UDS, polls `ps -o rss=,%cpu= -g <pgid>`, handles `SIGINT` vs `SIGKILL`, and orchestrates `uv venv` / `uv pip` operations.
+- `worker.rs`: `WorkerSupervisor` manages the Python worker subprocess in its own POSIX process group (`setpgid(0, 0)` on Unix / `CREATE_NO_WINDOW` + `taskkill /T /F` on Windows), routes blocking (`rpc`) and streaming (`rpc_streaming`) JSON-RPC 2.0 calls over UDS (Unix) or loopback TCP `127.0.0.1` (Windows), polls `ps -o rss=,%cpu= -g <pgid>`, handles `SIGINT` vs `SIGKILL`, and orchestrates `uv venv` / `uv pip` operations.
 - `ai_cli/`:
   - `mod.rs`: `AiCliManager` lifecycle (single active run per session, ephemeral `/tmp/runa-ai-<uuid>` `0700` sandbox dir, `setpgid(0, 0)`, bounded pipe joins, 45s hard timeout, `kill(-pgid, SIGKILL)` on cancel/`Drop`).
   - `adapters.rs`: Cached login-shell `$PATH` resolution (`OnceLock`), CLI discovery (`claude`, `codex`, `opencode`, `agy`, `gemini`, `ollama`), custom command tokenizer, read-only per-provider argument builders, and `test_ai_cli`.
@@ -101,8 +103,11 @@ flowchart TB
 
 ## 4. Python Worker Layer (`worker/runa_worker/`)
 
-- `server.py`: Sequential `AF_UNIX` `SOCK_STREAM` server with `settimeout(0.5)` so `SIGTERM` exits promptly without `SA_RESTART` blocking `accept()`, unlinking the socket in `finally`. `SIGINT` is ignored while idle and interrupts only active execution.
-- `engine.py`: `WorkerEngine` owns `self.namespace` (preloaded with `pd`, `duckdb`, `plt`, and optional `pl`), `SqlSession`, `_last_error`, and `sys.path[0] = os.getcwd()` + `importlib.invalidate_caches()` for hot local `.py` imports.
+- `server.py`: Inverted-thread JSON-RPC 2.0 streaming server over `AF_UNIX` (Unix) or loopback `AF_INET` (Windows). Cell execution runs on the **main thread** (preserving `SIGINT` → `KeyboardInterrupt` and Matplotlib/C-extension safety), while `accept()` and control RPCs (`ping`, `debug_set_breakpoints`, `debug_command`, `debug_state`) run on lightweight daemon threads for `<1 ms` responsiveness even while paused at a breakpoint.
+- `engine.py`: `WorkerEngine` owns `self.namespace` (preloaded with `pd`, `duckdb`, `plt`, `display`, and optional `pl`), `SqlSession`, `AdapterRegistry`, `BdbDebugAdapter`, `_last_error`, and `sys.path[0] = os.getcwd()` + `importlib.invalidate_caches()` for hot local `.py` imports.
+- `streaming.py`: `StreamingBuffer` captures `stdout`/`stderr` while emitting real-time `worker/output` JSON-RPC 2.0 push notifications (no `"id"`).
+- `debugger.py`: Zero-dependency DAP-aligned interactive debugger over stdlib `bdb.Bdb` (`continue`, `next`, `stepIn`, `stepOut`, `stop`, `evaluate`, data-first `locals` with DataFrame dimensions, and clickable `stackFrames`).
+- `adapters.py`: Pluggable `OutputAdapter` (`AdapterRegistry`) and `DebugAdapter` protocol boundaries (`PROTOCOL_VERSION = "2.0"`) for standalone reuse (`worker/README.md`).
 - `magics.py`: 1:1 line-preserving preprocessor redirecting `!pip` / `%pip` to `uv pip --python <sys.executable>`, executing `!shell` commands in `cwd`, handling `%cd`/`%pwd`, and turning Colab-only `%matplotlib inline` into no-ops.
 - `serializer.py`: Converts Pandas/Polars DataFrames, Series, Matplotlib figures (`Agg`), `_repr_html_`, and Python objects into strict JSON (no `NaN`/`Inf`), plus numeric column summary stats (`count`, `mean`, `min`, `max`, `std`).
 - `sql_engine.py`: Registers live DataFrames as zero-copy DuckDB views, runs SQL with optional `Sample` row cap, converts outputs to Pandas or Polars, and manages external `ATTACH` databases (`sqlite`, `postgres`, `mysql`, `duckdb`).
@@ -115,6 +120,6 @@ flowchart TB
 
 ## 5. Planned Architectural Evolutions
 
-1. **Standalone Worker Package (v0.2+):** Decouple `worker/runa_worker` as an independent publishable package/daemon so other editors or tools can consume Runa's Jupyter-less execution engine.
-2. **Windows Native Transport (v0.1.3):** Replace `AF_UNIX` / POSIX `PGID` calls behind a platform transport/process trait (`Unix` UDS + `setpgid` vs. `Windows` Named Pipes + Job Objects).
-3. **Typography & Native Instrument UI (v0.2):** Bundled fallback monospace font, OS monospace/Nerd Font enumeration, ligatures toggle, independent Editor/Terminal fonts, and a dedicated Settings modal (`Cmd+,`).
+1. **Decoupled Frontend Editor Engine (`v0.3.0`):** Separate backing document/file models from view renderers (inspired by VS Code / `rscode`'s `TextFileModel` vs. `EditorPart` split) so plain `.py`, `.sql`, `.json`, `.toml`, and `.md` files open in a continuous CodeMirror 6 buffer while `# %%` / `.ipynb` documents can toggle cleanly between Notebook (cells) and Script (continuous) views.
+2. **Typography, Native Instrument UI, Export Wizard & Git (`v0.3.0`):** Bundled fallback monospace font, OS monospace/Nerd Font enumeration, ligatures toggle, dedicated Settings modal (`Cmd+,`), interactive Export Wizard (cell curation + live preview), and lightweight Git status/diff/history.
+3. **Security & Distribution (`v0.4.0`):** OS Keychain DB credentials, Tauri native auto-updater (`latest.json`), Homebrew Cask / Winget, and optional interactive charts.

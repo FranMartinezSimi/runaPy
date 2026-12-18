@@ -4,37 +4,24 @@ Runa follows a **systems-first** roadmap: stabilize the core runtime and IPC con
 
 ---
 
-## Shipped (`v0.1.0` – `v0.1.3`)
+## Shipped (`v0.1.0` – `v0.2.0`)
 
-- [x] **Custom Jupyter-less notebook engine:** isolated Python worker supervised by Rust over Unix Domain Socket (macOS/Linux) and loopback TCP `127.0.0.1` (Windows).
+- [x] **Custom Jupyter-less notebook engine (Protocol v2.0):** isolated Python worker supervised by Rust over Unix Domain Socket (macOS/Linux) and loopback TCP `127.0.0.1` (Windows), with main-thread cell execution, background control plane, live `stdout`/`stderr` streaming, and pluggable `OutputAdapter` / `DebugAdapter` boundaries (`worker/README.md`).
+- [x] **Integrated DAP-aligned Python debugger:** zero-dependency `bdb.Bdb` backend, clickable CodeMirror 6 breakpoint gutter, explicit **Debug** vs. **Play** cell buttons, dedicated **Run & Debug** sidebar (`Locals`, `Watch / Evaluate`, `Call Stack`, `Breakpoints`), and slim single-row stepping bar.
 - [x] **Plain `.py` (PEP 723) + bidirectional `.ipynb`:** git-friendly source files, `# %%` cell support, plain `.py` module editing, and IPython-compatible `display()` built-in.
 - [x] **Zero-copy DuckDB SQL cells:** query in-memory Pandas/Polars/Arrow DataFrames and local CSV/Parquet/XLSX files alongside Python.
 - [x] **Live Document View & Inspector:** side-by-side rendered report (Markdown, KaTeX LaTeX, tables, Matplotlib PNGs) with paginated table inspection.
 - [x] **Environment & package management:** guided 1-click `uv` bootstrap on fresh machines, 1-click `.venv` creation and package installs, recursive workspace file tree, non-destructive external file-change reload banner, and process-tree CPU/RAM telemetry.
 - [x] **Integrated PTY terminal & BYO-CLI assistance:** interactive shell with active `.venv` + optional on-demand local CLI delegation (no invasive cloud copilot).
-- [x] **Cross-platform native releases:** macOS Apple Developer ID signed & notarized (`aarch64` / `x64`), Windows (`x64` NSIS + MSI), and Linux (`.tar.gz`, `.deb`, `.AppImage`), verified by 229 automated tests across 3 OSes.
+- [x] **Cross-platform native releases:** macOS Apple Developer ID signed & notarized (`aarch64` / `x64`), Windows (`x64` NSIS + MSI), and Linux (`.tar.gz`, `.deb`, `.AppImage`), verified by 233 automated tests across 3 OSes.
 
 ---
 
-## `v0.2.0` — Engine v2: Streaming, Debugger (DAP) & Decoupling
+## `v0.3.0` — Decoupled Frontend Engine, Native Instrument UI, Typography, Export Wizard & Git
 
-Evolve the worker transport from blocking request/response into a clean asynchronous engine so streaming output, interactive debugging, and standalone reuse share one solid foundation:
+Elevate the workbench into a calm, high-density engineering instrument where not every file is forced into a cell list:
 
-- [ ] **Asynchronous worker protocol (JSON-RPC 2.0 + push notifications):** decouple the socket/control loop from the cell execution thread.
-- [ ] **Live `stdout` / `stderr` streaming:** stream `print()` logs, training epochs, and progress output in real time while a cell is running.
-- [ ] **Integrated Debugger built on DAP (Debug Adapter Protocol):**
-  - Clickable breakpoints in the CodeMirror 6 gutter per cell and across workspace `.py` files (leveraging 1:1 line-number preservation).
-  - Standard execution controls: `Continue`, `Step Over`, `Step Into`, `Step Out`, `Stop`.
-  - **Call Stack + Local Variables** inspection (including live DataFrame inspection while paused) and frame-scoped expression evaluation (*Watch / Debug Console*).
-  - Backend adapter evaluation during the `v0.2.0` design spike: `debugpy` (battle-tested DAP backend) vs. lightweight stdlib `bdb` / `sys.monitoring` behind the same DAP boundary.
-- [ ] **Standalone decoupled engine (`runa-engine`):** extract `worker/runa_worker` with a versioned protocol specification and an **adapter layer** so external tools can reuse or extend runtimes and renderers independently of the desktop UI.
-
----
-
-## `v0.3.0` — Native Instrument UI, Typography, Settings & Git
-
-Elevate the workbench into a calm, high-density engineering instrument:
-
+- [ ] **Decoupled Frontend Editor Engine (Multi-View Workbench):** separate the backing file/document model from the view renderer (inspired by VS Code / `rscode`'s `TextFileModel` vs. `EditorPart` split). Plain `.py`, `.sql`, `.json`, `.toml`, and `.md` files open in a continuous CodeMirror 6 text buffer instead of being wrapped as cells, while `# %%` / `.ipynb` documents can toggle cleanly between **Notebook (cells)** and **Script (continuous)** views on the same file.
 - [ ] **Dedicated Settings window/modal (`Cmd+,` / `Ctrl+,`):** replace the narrow sidebar settings drawer with a spacious, searchable configuration dialog.
 - [ ] **Typography engine:** OS monospace & Nerd Font discovery, bundled fallback monospace font, independent Editor vs. Terminal font settings, and a real font-ligatures toggle.
 - [ ] **Visual redesign ("native instrument"):** sharper visual hierarchy, refined spacing, and restrained chrome tailored for long coding/analysis sessions.

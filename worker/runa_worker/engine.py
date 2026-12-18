@@ -1,10 +1,10 @@
 """Core WorkerEngine orchestrating Python execution, DuckDB SQL, vars and RPC dispatch."""
 
 import ast
+import bdb
 import contextlib
 import gc
 import importlib
-import io
 import os
 import sys
 import time
@@ -15,8 +15,10 @@ import duckdb
 import matplotlib.pyplot as plt
 import pandas as pd
 
+from .adapters import PROTOCOL_VERSION, AdapterRegistry, EmitFn
 from .ai_context import build_ai_context
 from .completion import complete_code
+from .debugger import BdbDebugAdapter
 from .hover import hover_code
 from .lint import format_code, lint_code
 from .magics import preprocess_jupyter_magics, resolve_uv, run_shell_magic
@@ -32,6 +34,7 @@ from .serializer import (
     to_pandas_view,
 )
 from .sql_engine import SqlSession
+from .streaming import StreamingBuffer
 
 
 class WorkerEngine:
@@ -39,6 +42,8 @@ class WorkerEngine:
         self._displayed_objs: list[Any] = []
         self.namespace: dict[str, Any] = self._build_default_namespace()
         self.sql = SqlSession()
+        self.adapters = AdapterRegistry()
+        self.debugger = BdbDebugAdapter()
         self._last_error: dict[str, str] | None = None
         self._active_sys_path_dir: str | None = None
         self._ensure_cwd_in_sys_path()
@@ -121,11 +126,18 @@ class WorkerEngine:
     def _serialize_cell_value(val: Any) -> Any:
         return serialize_cell_value(val)
 
-    def run_python(self, params: dict[str, Any]) -> dict[str, Any]:
+    def run_python(
+        self,
+        params: dict[str, Any],
+        emit: EmitFn | None = None,
+    ) -> dict[str, Any]:
         code = params.get("code", "")
+        cell_id = params.get("cell_id")
+        debug_enabled = bool(params.get("debug", False))
+        filename = f"<cell:{cell_id}>" if cell_id else "<cell>"
         t0 = time.perf_counter()
-        stdout_buf = io.StringIO()
-        stderr_buf = io.StringIO()
+        stdout_buf = StreamingBuffer("stdout", emit=emit, cell_id=cell_id)
+        stderr_buf = StreamingBuffer("stderr", emit=emit, cell_id=cell_id)
         result_obj: Any = None
         result_var: str | None = None
         error_type: str | None = None
@@ -139,7 +151,7 @@ class WorkerEngine:
             self.namespace["__runa_shell__"] = self._run_shell_magic
             if "display" not in self.namespace:
                 self.namespace["display"] = self._display
-            tree = ast.parse(transformed, filename="<cell>", mode="exec")
+            tree = ast.parse(transformed, filename=filename, mode="exec")
             last_expr = None
             if tree.body and isinstance(tree.body[-1], ast.Expr):
                 last_expr = ast.Expression(body=tree.body.pop().value)
@@ -155,13 +167,23 @@ class WorkerEngine:
             with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(
                 stderr_buf
             ):
-                if tree.body:
-                    exec(compile(tree, "<cell>", "exec"), self.namespace)
-                if last_expr is not None:
-                    result_obj = eval(
-                        compile(last_expr, "<cell>", "eval"), self.namespace
+                if debug_enabled:
+                    result_obj = self.debugger.run_cell(
+                        tree,
+                        last_expr,
+                        self.namespace,
+                        filename=filename,
+                        emit=emit,
+                        stop_on_entry=not self.debugger.has_breakpoints(),
                     )
-                elif result_var and result_var in self.namespace:
+                else:
+                    if tree.body:
+                        exec(compile(tree, filename, "exec"), self.namespace)
+                    if last_expr is not None:
+                        result_obj = eval(
+                            compile(last_expr, filename, "eval"), self.namespace
+                        )
+                if result_obj is None and last_expr is None and result_var and result_var in self.namespace:
                     result_obj = self.namespace[result_var]
 
             if self._displayed_objs:
@@ -176,6 +198,10 @@ class WorkerEngine:
                     result_obj = displayed.pop(chosen_idx)
                 for extra in displayed:
                     stdout_buf.write(f"{extra}\n")
+        except bdb.BdbQuit:
+            error_type = "KeyboardInterrupt"
+            error_msg = "Ejecución cancelada por el usuario (debugger)"
+            tb_str = "Debug session stopped by user."
         except KeyboardInterrupt:
             error_type = "KeyboardInterrupt"
             error_msg = "Ejecución cancelada por el usuario"
@@ -220,6 +246,10 @@ class WorkerEngine:
             if result_var is not None:
                 res["var_name"] = result_var
         elif result_obj is not None:
+            custom = self.adapters.try_serialize(result_obj, result_var)
+            if custom is not None:
+                res.update(custom)
+                return res
             repr_html = getattr(result_obj, "_repr_html_", None)
             if callable(repr_html):
                 try:
@@ -348,7 +378,25 @@ class WorkerEngine:
         gc.collect()
         return {"ok": True}
 
-    def dispatch(self, req: dict[str, Any]) -> dict[str, Any]:
+    def debug_set_breakpoints(self, params: dict[str, Any]) -> dict[str, Any]:
+        source_id = str(params.get("source_id") or params.get("cell_id") or "")
+        lines = params.get("lines") or []
+        verified = self.debugger.set_breakpoints(source_id, lines)
+        return {"ok": True, "source_id": source_id, "lines": verified}
+
+    def debug_command(self, params: dict[str, Any]) -> dict[str, Any]:
+        action = str(params.get("action") or "continue")
+        expr = params.get("expr")
+        return self.debugger.command(action, expr=expr)
+
+    def debug_state(self) -> dict[str, Any]:
+        return self.debugger.get_state()
+
+    def dispatch(
+        self,
+        req: dict[str, Any],
+        emit: EmitFn | None = None,
+    ) -> dict[str, Any]:
         req_id = req.get("id")
         method = req.get("method")
         params = req.get("params") or {}
@@ -356,11 +404,19 @@ class WorkerEngine:
             if method == "ping":
                 res = {
                     "status": "ok",
+                    "protocol_version": PROTOCOL_VERSION,
                     "python_version": sys.version.split()[0],
                     "pid": os.getpid(),
+                    "adapters": self.adapters.list_output_adapters(),
                 }
             elif method == "run_python":
-                res = self.run_python(params)
+                res = self.run_python(params, emit=emit)
+            elif method == "debug_set_breakpoints":
+                res = self.debug_set_breakpoints(params)
+            elif method == "debug_command":
+                res = self.debug_command(params)
+            elif method == "debug_state":
+                res = self.debug_state()
             elif method == "run_sql":
                 res = self.run_sql(params)
             elif method == "fetch_rows":

@@ -189,6 +189,7 @@ export type RailTab =
   | "files"
   | "vars"
   | "connections"
+  | "debug"
   | "packages"
   | "settings";
 
@@ -218,5 +219,40 @@ export interface DocumentTab {
   dirty: boolean;
   activeId: string;
   pinnedId: string | null;
+}
+
+export type DebugAction = "continue" | "next" | "stepIn" | "stepOut" | "stop" | "evaluate";
+
+export interface DebugStackFrame {
+  id: number;
+  name: string;
+  file: string;
+  cell_id: string | null;
+  line: number;
+}
+
+export interface DebugLocalVar {
+  name: string;
+  dtype: string;
+  value: string;
+  is_tabular: boolean;
+}
+
+export interface DebugPausedState {
+  paused: boolean;
+  reason: string;
+  file: string;
+  cell_id: string | null;
+  line: number;
+  stackFrames: DebugStackFrame[];
+  locals: DebugLocalVar[];
+}
+
+export interface DebugEvalResult {
+  ok: boolean;
+  dtype?: string;
+  value?: string;
+  error_type?: string;
+  error_msg?: string;
 }
 

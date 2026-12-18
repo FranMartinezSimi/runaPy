@@ -2,6 +2,22 @@
 
 All notable changes to **Runa** are documented in this file.
 
+## [v0.2.0] — 2026-12-17
+
+### Added
+- **Engine v2 — Asynchronous Streaming & Control Plane (`worker/runa_worker/server.py`):**
+  - Inverted threading architecture: cell execution stays on the **main thread** (preserving POSIX `SIGINT` → `KeyboardInterrupt` and Matplotlib/C-extension safety) while socket `accept()` and control RPCs (`ping`, `debug_set_breakpoints`, `debug_command`, `debug_state`) run on background daemon threads with `<1 ms` latency even while a cell is running or paused.
+  - Line-delimited JSON-RPC 2.0 push notifications (no `"id"` field) streamed through `WorkerSupervisor::rpc_streaming` in Rust to Tauri events (`worker-output`, `debug-stopped`, `debug-continued`).
+- **Live `stdout` / `stderr` Streaming (`streaming.py`, `useCellExecution.ts`):** `print()` output, training epochs, and progress logs stream into each cell's inline console in real time while executing.
+- **Integrated DAP-Aligned Python Debugger (`debugger.py`, `DebugDrawer.tsx`, `DebugBar.tsx`, `debugGutter.ts`):**
+  - Zero-dependency interactive debugger over Python stdlib `bdb.Bdb` supporting clickable breakpoints in the CodeMirror 6 gutter, paused-line amber highlighting, explicit **Debug** button separated from **Play** (stops at breakpoints or line 1 on entry; **Play** always runs at full speed ignoring breakpoints).
+  - Dedicated **Run & Debug** sidebar drawer (`DebugDrawer`) with execution controls (`Continue`, `Step Over`, `Step Into`, `Step Out`, `Stop`), data-first **Locals** inspector (filtering imported modules and showing DataFrame dimensions), **Watch / Evaluate** expression console, clickable **Call Stack**, and **Breakpoints** list, paired with a slim single-row stepping bar above the editor while paused.
+- **Decoupled `runa-worker` Engine & Pluggable Adapters (`adapters.py`, `worker/README.md`):** formal `protocol_version: "2.0"` boundary with `OutputAdapter` registry (`AdapterRegistry`) and swappable `DebugAdapter` interface for standalone reuse outside Tauri.
+
+### Changed
+- Removed the redundant bottom `+ Python / + SQL / + Markdown` button bar from `CellsColumn` (hover inserters between/below cells remain).
+- Unified `.btn` and `.icon-mini` button tokens in `src/styles/primitives.css` for consistent minimal dark styling across banners and debugger controls.
+
 ## [v0.1.3] — 2026-12-14
 
 ### Added

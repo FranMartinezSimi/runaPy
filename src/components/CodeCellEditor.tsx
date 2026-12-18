@@ -69,6 +69,7 @@ import {
   pythonCompletionSource,
   pythonHoverTooltip,
 } from "../lib/cm/sources";
+import { createDebugGutterExtension } from "../lib/cm/debugGutter";
 
 interface Props {
   value: string;
@@ -85,6 +86,9 @@ interface Props {
   showLineNumbers?: boolean;
   wordWrap?: boolean;
   lintStrict?: boolean;
+  breakpoints?: number[];
+  pausedLine?: number | null;
+  onToggleBreakpoint?: (line: number) => void;
   onChange: (next: string) => void;
   onRun: () => void;
   onRunAndAdvance?: () => void;
@@ -106,6 +110,9 @@ export function CodeCellEditor({
   showLineNumbers = true,
   wordWrap = true,
   lintStrict = false,
+  breakpoints = [],
+  pausedLine = null,
+  onToggleBreakpoint,
   onChange,
   onRun,
   onRunAndAdvance,
@@ -119,6 +126,10 @@ export function CodeCellEditor({
   const langCompartmentRef = useRef<Compartment>(new Compartment());
   const uiCompartmentRef = useRef<Compartment>(new Compartment());
   const lintCompartmentRef = useRef<Compartment>(new Compartment());
+  const debugCompartmentRef = useRef<Compartment>(new Compartment());
+  const onToggleBreakpointRef = useRef(onToggleBreakpoint);
+  onToggleBreakpointRef.current = onToggleBreakpoint;
+  const breakpointsKey = breakpoints.join(",");
   const filesRef = useRef<string[]>(workspaceFiles);
   const knownSymbolsRef = useRef<string[]>(knownSymbols);
   const priorCellsRef = useRef<string>(priorCellsContext);
@@ -152,6 +163,7 @@ export function CodeCellEditor({
     const langComp = langCompartmentRef.current;
     const uiComp = uiCompartmentRef.current;
     const lintComp = lintCompartmentRef.current;
+    const debugComp = debugCompartmentRef.current;
     const langExt =
       cellType === "sql"
         ? sql({ schema: sqlSchema ?? {} })
@@ -274,6 +286,13 @@ export function CodeCellEditor({
         langComp.of(langExt),
         uiComp.of(uiExts),
         lintComp.of(lintExts),
+        debugComp.of(
+          cellType === "py"
+            ? createDebugGutterExtension(breakpoints, pausedLine, (ln) =>
+                onToggleBreakpointRef.current?.(ln)
+              )
+            : []
+        ),
         ghostExt,
         EditorState.allowMultipleSelections.of(true),
         drawSelection(),
@@ -403,6 +422,19 @@ export function CodeCellEditor({
       ]),
     });
   }, [cellType, lintStrict, knownSymbolsKey]);
+
+  // Update breakpoint gutter & active debug line without recreating the editor
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || cellType !== "py") return;
+    view.dispatch({
+      effects: debugCompartmentRef.current.reconfigure(
+        createDebugGutterExtension(breakpoints, pausedLine, (ln) =>
+          onToggleBreakpointRef.current?.(ln)
+        )
+      ),
+    });
+  }, [cellType, breakpointsKey, pausedLine]);
 
   // Dynamically update live SQL schema without recreating the editor
   useEffect(() => {

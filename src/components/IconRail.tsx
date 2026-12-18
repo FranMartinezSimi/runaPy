@@ -1,4 +1,5 @@
 import {
+  Bug,
   Database,
   FolderOpen,
   KeyRound,
@@ -14,6 +15,8 @@ interface IconRailProps {
   drawerOpen: boolean;
   railTab: RailTab;
   terminalOpen: boolean;
+  debugPaused?: boolean;
+  breakpointCount?: number;
   onToggleRailTab: (tab: RailTab) => void;
   onRefreshFiles: () => void;
   onRefreshVars: () => void;
@@ -25,6 +28,8 @@ export function IconRail({
   drawerOpen,
   railTab,
   terminalOpen,
+  debugPaused = false,
+  breakpointCount = 0,
   onToggleRailTab,
   onRefreshFiles,
   onRefreshVars,
@@ -72,6 +77,21 @@ export function IconRail({
           }}
         >
           <KeyRound size={17} />
+        </button>
+        <button
+          className={`rail-btn ${drawerOpen && railTab === "debug" ? "active" : ""} ${debugPaused ? "is-debug-paused" : ""}`}
+          title={t("rail.debug")}
+          onClick={() => onToggleRailTab("debug")}
+        >
+          <Bug size={17} />
+          {(debugPaused || breakpointCount > 0) && (
+            <span
+              className={`rail-badge ${debugPaused ? "is-paused" : ""}`}
+              aria-hidden="true"
+            >
+              {debugPaused ? "●" : breakpointCount}
+            </span>
+          )}
         </button>
       </div>
       <div className="rail-group">

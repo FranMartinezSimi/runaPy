@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { CellsColumn } from "./components/CellsColumn";
+import { DebugBar } from "./components/DebugBar";
 import { EnvSetupModal } from "./components/EnvSetupModal";
 import { IconRail } from "./components/IconRail";
 import { InspectorPane } from "./components/InspectorPane";
@@ -11,6 +12,7 @@ import { TerminalPanel } from "./components/TerminalPanel";
 import { TopBar } from "./components/TopBar";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { ConnectionsDrawer } from "./components/drawers/ConnectionsDrawer";
+import { DebugDrawer } from "./components/drawers/DebugDrawer";
 import { FilesDrawer } from "./components/drawers/FilesDrawer";
 import { OutlineDrawer } from "./components/drawers/OutlineDrawer";
 import { PackagesDrawer } from "./components/drawers/PackagesDrawer";
@@ -19,6 +21,7 @@ import { VarsDrawer } from "./components/drawers/VarsDrawer";
 import { useAiCli } from "./hooks/useAiCli";
 import { useAppShortcuts } from "./hooks/useAppShortcuts";
 import { useCellExecution } from "./hooks/useCellExecution";
+import { useDebugger } from "./hooks/useDebugger";
 import { useDocumentIO } from "./hooks/useDocumentIO";
 import { useExternalFileWatch } from "./hooks/useExternalFileWatch";
 import { useResizablePanes } from "./hooks/useResizablePanes";
@@ -79,6 +82,19 @@ export function App() {
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
 
   const panes = useResizablePanes();
+  const handleDebugPaused = useCallback(() => {
+    setRailTab("debug");
+    setDrawerOpen(true);
+  }, []);
+  const dbg = useDebugger(handleDebugPaused);
+  const totalBreakpoints = useMemo(
+    () =>
+      Object.values(dbg.breakpointsByCell).reduce(
+        (sum, lines) => sum + lines.length,
+        0
+      ),
+    [dbg.breakpointsByCell]
+  );
   const { aiClis, refreshAiClis, aiEnabled, terminalAiLauncher } =
     useAiCli(settings);
 
@@ -366,6 +382,8 @@ export function App() {
             drawerOpen={drawerOpen}
             railTab={railTab}
             terminalOpen={terminalOpen}
+            debugPaused={Boolean(dbg.debugPaused)}
+            breakpointCount={totalBreakpoints}
             onToggleRailTab={toggleRailTab}
             onRefreshFiles={wsFiles.refreshFiles}
             onRefreshVars={refreshVars}
@@ -408,6 +426,18 @@ export function App() {
                     onRefreshConnections={refreshConnections}
                     onAddCell={exec.addCell}
                     onShowToast={showToast}
+                  />
+                )}
+                {railTab === "debug" && (
+                  <DebugDrawer
+                    cells={cells}
+                    paused={dbg.debugPaused}
+                    evalResult={dbg.evalResult}
+                    breakpointsByCell={dbg.breakpointsByCell}
+                    onCommand={dbg.sendDebugCommand}
+                    onToggleBreakpoint={dbg.toggleBreakpoint}
+                    onClearAllBreakpoints={dbg.clearAllBreakpoints}
+                    onSelectCell={selectCell}
                   />
                 )}
                 {railTab === "packages" && (
@@ -517,6 +547,13 @@ export function App() {
                 </div>
               </div>
             )}
+            {dbg.debugPaused && (
+              <DebugBar
+                paused={dbg.debugPaused}
+                onCommand={dbg.sendDebugCommand}
+                onOpenDebugDrawer={handleDebugPaused}
+              />
+            )}
             {cells.length === 0 ? (
               <WelcomeScreen
                 onOpenFolder={docIO.handleOpenFolder}
@@ -546,6 +583,11 @@ export function App() {
                     onRunCell={(cellId, advanceAfter) =>
                       exec.runCell(cellId, undefined, advanceAfter)
                     }
+                    onDebugCell={(cellId) => {
+                      setRailTab("debug");
+                      setDrawerOpen(true);
+                      void exec.runCell(cellId, undefined, false, false, true);
+                    }}
                     onCycleCellType={exec.cycleCellType}
                     onMoveCell={exec.moveCell}
                     onDuplicateCell={exec.duplicateCell}
@@ -555,6 +597,9 @@ export function App() {
                     }
                     onQuickInstall={exec.handleQuickInstall}
                     onInsertFilePath={wsFiles.handleInsertFilePath}
+                    breakpointsByCell={dbg.breakpointsByCell}
+                    debugPaused={dbg.debugPaused}
+                    onToggleBreakpoint={dbg.toggleBreakpoint}
                   />
                 )}
 
