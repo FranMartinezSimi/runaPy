@@ -4,18 +4,35 @@ import {
   FileText,
   PanelLeft,
   PanelLeftClose,
+  Play,
+  RotateCw,
+  Save,
+  Settings,
+  Square,
+  Zap,
 } from "lucide-react";
 import { useI18n } from "../lib/i18nContext";
-import type { ViewLayout } from "../types";
+import type { DocumentViewMode, ViewLayout } from "../types";
 
 interface TopBarProps {
   drawerOpen: boolean;
   onToggleDrawer: () => void;
   docDisplayName: string;
   dirty: boolean;
-  hasCells: boolean;
+  hasDocument: boolean;
+  viewMode: DocumentViewMode;
+  canToggleViewMode: boolean;
+  onSwitchViewMode: (mode: DocumentViewMode) => void;
   viewLayout: ViewLayout;
   onChangeViewLayout: (layout: ViewLayout) => void;
+  isRunningAny: boolean;
+  staleCount: number;
+  onSave: () => void;
+  onRunAll: () => void;
+  onRunStale: () => void;
+  onStop: () => void;
+  onRestartWorker: () => void;
+  onOpenSettings: () => void;
 }
 
 export function TopBar({
@@ -23,9 +40,20 @@ export function TopBar({
   onToggleDrawer,
   docDisplayName,
   dirty,
-  hasCells,
+  hasDocument,
+  viewMode,
+  canToggleViewMode,
+  onSwitchViewMode,
   viewLayout,
   onChangeViewLayout,
+  isRunningAny,
+  staleCount,
+  onSave,
+  onRunAll,
+  onRunStale,
+  onStop,
+  onRestartWorker,
+  onOpenSettings,
 }: TopBarProps) {
   const { t } = useI18n();
 
@@ -41,12 +69,79 @@ export function TopBar({
         </button>
         <img src="/runa-logo.png" alt="Runa" className="topbar-logo" />
         <span className="doc-name" title={docDisplayName}>
-          {dirty && hasCells ? "• " : ""}
+          {dirty && hasDocument ? "• " : ""}
           {docDisplayName}
         </span>
       </div>
+
+      {hasDocument && (
+        <div className="topbar-center">
+          <button
+            className={`btn top-act-btn ${dirty ? "is-dirty" : ""}`}
+            title={t("topbar.save")}
+            onClick={onSave}
+          >
+            {dirty && <span className="dirty-dot" aria-hidden="true" />}
+            <Save size={11} /> {t("topbar.saveShort")}
+          </button>
+          <button
+            className="btn primary top-act-btn"
+            disabled={isRunningAny}
+            title={t("topbar.runAll")}
+            onClick={onRunAll}
+          >
+            <Play size={11} /> {t("topbar.runAllShort")}
+          </button>
+          {viewMode === "cells" && staleCount > 0 && (
+            <button
+              className="btn stale-act-btn top-act-btn"
+              disabled={isRunningAny}
+              title={t("topbar.runStale")}
+              onClick={onRunStale}
+            >
+              <Zap size={11} /> {t("topbar.staleShort", { count: staleCount })}
+            </button>
+          )}
+          {isRunningAny && (
+            <button
+              className="btn danger top-act-btn"
+              title={t("topbar.stop")}
+              onClick={onStop}
+            >
+              <Square size={11} /> {t("topbar.stopShort")}
+            </button>
+          )}
+          <button
+            className="btn top-act-btn"
+            title={t("topbar.restart")}
+            onClick={onRestartWorker}
+          >
+            <RotateCw size={11} /> {t("topbar.restartShort")}
+          </button>
+        </div>
+      )}
+
       <div className="topbar-right">
-        {hasCells && (
+        {hasDocument && (
+          <div className="mode-switch" title={t("topbar.switchMode")}>
+            <button
+              className={`mode-btn ${viewMode === "cells" ? "active" : ""}`}
+              disabled={!canToggleViewMode}
+              onClick={() => onSwitchViewMode("cells")}
+            >
+              CELLS
+            </button>
+            <button
+              className={`mode-btn ${viewMode === "script" ? "active" : ""}`}
+              disabled={!canToggleViewMode}
+              onClick={() => onSwitchViewMode("script")}
+            >
+              SCRIPT
+            </button>
+          </div>
+        )}
+
+        {hasDocument && viewMode === "cells" && (
           <div className="layout-switch" title={t("topbar.switchLayout")}>
             <button
               className={`layout-btn icon-only ${viewLayout === "code" ? "active" : ""}`}
@@ -74,6 +169,14 @@ export function TopBar({
             </button>
           </div>
         )}
+
+        <button
+          className="btn top-act-btn"
+          title={t("topbar.settingsModal")}
+          onClick={onOpenSettings}
+        >
+          <Settings size={12} /> ⌘,
+        </button>
       </div>
     </header>
   );

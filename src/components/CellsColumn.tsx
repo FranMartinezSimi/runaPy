@@ -364,6 +364,8 @@ export function CellsColumn({
                   showLineNumbers={settings.showLineNumbers}
                   wordWrap={settings.wordWrap}
                   lintStrict={settings.lintStrict}
+                  syntaxTheme={settings.syntaxTheme}
+                  uiTheme={settings.theme}
                   breakpoints={breakpointsByCell[cell.id] ?? []}
                   pausedLine={
                     debugPaused && debugPaused.cell_id === cell.id

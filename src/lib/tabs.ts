@@ -1,4 +1,28 @@
-import type { CellModel, DocumentTab } from "../types";
+import type { CellModel, DocumentTab, DocumentViewMode } from "../types";
+
+export function detectDefaultViewMode(
+  docPath: string | null,
+  rawText?: string,
+  preference: "auto" | DocumentViewMode = "auto"
+): DocumentViewMode {
+  if (docPath) {
+    const lower = docPath.toLowerCase();
+    if (lower.endsWith(".ipynb")) return "cells";
+    if (!lower.endsWith(".py")) return "script";
+  }
+  if (preference !== "auto") return preference;
+  if (!docPath) return "cells";
+  if (rawText !== undefined) {
+    return /^\s*#\s*%%/m.test(rawText) ? "cells" : "script";
+  }
+  return "cells";
+}
+
+export function isPlainTextOnlyFile(docPath: string | null): boolean {
+  if (!docPath) return false;
+  const lower = docPath.toLowerCase();
+  return !lower.endsWith(".py") && !lower.endsWith(".ipynb");
+}
 
 export function tabTitleFromPath(docPath: string | null): string {
   if (!docPath) return "untitled.py";
@@ -9,6 +33,8 @@ export function tabTitleFromPath(docPath: string | null): string {
 export function createDocumentTab(params: {
   id?: string;
   docPath: string | null;
+  viewMode?: DocumentViewMode;
+  rawText?: string;
   cells: CellModel[];
   dependencies: string[];
   dirty: boolean;
@@ -19,6 +45,8 @@ export function createDocumentTab(params: {
     id: params.id ?? `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     docPath: params.docPath,
     title: tabTitleFromPath(params.docPath),
+    viewMode: params.viewMode ?? "cells",
+    rawText: params.rawText ?? "",
     cells: params.cells,
     dependencies: params.dependencies,
     dirty: params.dirty,

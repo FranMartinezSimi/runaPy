@@ -48,6 +48,10 @@ Whenever you add or modify a command, event, or RPC method, update both `src/typ
 | :--- | :--- | :--- | :--- |
 | `load_document` | `{ path }` | `DocumentFilePayload` | Parses `.py` (PEP 723) or imports `.ipynb`. |
 | `save_document` | `{ path, doc }` | `()` | Writes `.py` or exports `.ipynb`. |
+| `read_text_file` | `{ path }` | `string` | Reads raw UTF-8 text for continuous `script` mode (`.py`, `.sql`, `.toml`, `.json`, `.md`, etc.). |
+| `parse_document_text` | `{ content }` | `DocumentFilePayload` | Lossless `SCRIPT -> CELLS` in-memory parse via `format.rs`. |
+| `serialize_document_text` | `{ doc }` | `string` | Lossless `CELLS -> SCRIPT` in-memory serialization via `format.rs`. |
+| `list_system_monospace_fonts` | — | `string[]` | Scans OS font directories for installed monospace / Nerd Fonts + curated defaults. |
 | `get_file_mtime` | `{ path }` | `number \| null` | File modification time in ms since Unix epoch (or `null` if missing). |
 | `save_text_file` | `{ path, content }` | `()` | Used for standalone HTML report export. |
 | `get_workspace_dir` | — | `string` | Active project folder path. |

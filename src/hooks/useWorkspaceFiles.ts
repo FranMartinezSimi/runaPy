@@ -267,6 +267,8 @@ export function useWorkspaceFiles({
           dirty: true,
           activeId: firstCell.id,
           pinnedId: null,
+          viewMode: "cells",
+          rawText: "",
         };
         setTabs((prev) => [...prev, newTab]);
         setActiveTabId(newTab.id);

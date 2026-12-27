@@ -130,33 +130,35 @@
 }
 
 [data-theme="light"] {
-  --bg-app: #f8fafc;
+  --bg-app: #f4f4f6;
   --bg-panel: #ffffff;
-  --bg-surface: #f1f5f9;
-  --bg-elevated: #e2e8f0;
-  --border-subtle: #cbd5e1;
-  --border-active: #2563eb;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  --bg-surface: #ececef;
+  --bg-elevated: #e4e4e7;
+  --border-subtle: #d4d4d8;
+  --border-strong: #a1a1aa;
+  --border-active: #b87920;
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --accent-brand: #b87920;
   --accent-py: #2563eb;
-  --accent-sql: #0d9488;
-  --accent-md: #475569;
-  --accent-ok: #16a34a;
-  --accent-stale: #d97706;
-  --accent-err: #dc2626;
+  --accent-sql: #0f766e;
+  --accent-md: #52525b;
+  --accent-ok: #15803d;
+  --accent-stale: #b87920;
+  --accent-err: #b91c1c;
 }
 
 [data-theme="light"] .icon-rail {
-  background: #f1f5f9;
+  background: #eaeaee;
 }
 
 [data-theme="light"] .inspector {
-  background: #f8fafc;
+  background: #ffffff;
 }
 
 [data-theme="light"] .cell-card.active {
-  background: #eff6ff;
+  background: #ffffff;
 }
 
 [data-theme="light"] .preview-block {

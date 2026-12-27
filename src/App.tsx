@@ -6,6 +6,8 @@ import { EnvSetupModal } from "./components/EnvSetupModal";
 import { IconRail } from "./components/IconRail";
 import { InspectorPane } from "./components/InspectorPane";
 import { LightboxModal } from "./components/LightboxModal";
+import { ScriptEditorPane } from "./components/ScriptEditorPane";
+import { SettingsModal } from "./components/SettingsModal";
 import { StatusBar } from "./components/StatusBar";
 import { TabBar } from "./components/TabBar";
 import { TerminalPanel } from "./components/TerminalPanel";
@@ -31,10 +33,12 @@ import { useWorkspaceFiles } from "./hooks/useWorkspaceFiles";
 import { translate } from "./lib/i18n";
 import { I18nProvider } from "./lib/i18nContext";
 import { loadSettings, saveSettings } from "./lib/settings";
+import { isPlainTextOnlyFile } from "./lib/tabs";
 import type {
   AppSettings,
   CellModel,
   DbConnection,
+  DocumentViewMode,
   ExecutionResult,
   InspectorTab,
   RailTab,
@@ -50,6 +54,10 @@ const DEFAULT_DEPS = ["duckdb", "pandas", "polars", "pyarrow", "matplotlib"];
 export function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [cells, setCells] = useState<CellModel[]>([]);
+  const [viewMode, setViewMode] = useState<DocumentViewMode>("cells");
+  const [rawText, setRawText] = useState<string>("");
+  const [scriptResult, setScriptResult] = useState<ExecutionResult | null>(null);
+  const [settingsModalOpen, setSettingsModalOpen] = useState<boolean>(false);
   const [dependencies, setDependencies] = useState<string[]>(DEFAULT_DEPS);
   const [docPath, setDocPath] = useState<string | null>(null);
   const [dirty, setDirty] = useState<boolean>(false);
@@ -136,12 +144,16 @@ export function App() {
   const { tabs, setTabs, activeTabId, setActiveTabId, selectTab, closeTab } =
     useTabs({
       cells,
+      viewMode,
+      rawText,
       dependencies,
       docPath,
       dirty,
       activeId,
       pinnedId,
       setCells,
+      setViewMode,
+      setRawText,
       setDependencies,
       setDocPath,
       setDirty,
@@ -169,6 +181,8 @@ export function App() {
 
   const docIO = useDocumentIO({
     cells,
+    viewMode,
+    rawText,
     dependencies,
     docPath,
     workspaceDir,
@@ -178,6 +192,8 @@ export function App() {
     setActiveTabId,
     selectTab,
     setCells,
+    setViewMode,
+    setRawText,
     setDependencies,
     setDocPath,
     setDirty,
@@ -277,6 +293,17 @@ export function App() {
   });
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        setSettingsModalOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
     saveSettings(settings);
     invoke("set_app_language", { lang: settings.language }).catch(() => {});
     document.documentElement.setAttribute("data-theme", settings.theme);
@@ -284,19 +311,63 @@ export function App() {
       "--editor-font-size",
       `${settings.editorFontSize}px`
     );
-    const fontStack =
-      settings.editorFontFamily === "SF Mono"
-        ? "'SF Mono', Menlo, ui-monospace, monospace"
-        : settings.editorFontFamily === "Fira Code"
-          ? "'Fira Code', 'JetBrains Mono', ui-monospace, monospace"
-          : "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
     document.documentElement.style.setProperty(
       "--editor-font-family",
-      fontStack
+      `'${settings.editorFontFamily}', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace`
+    );
+    document.documentElement.style.setProperty(
+      "--editor-ligatures",
+      settings.editorLigatures ? "normal" : "none"
+    );
+    document.documentElement.style.setProperty(
+      "--terminal-font-family",
+      `'${settings.terminalFontFamily}', 'JetBrains Mono', ui-monospace, Menlo, monospace`
+    );
+    document.documentElement.style.setProperty(
+      "--terminal-font-size",
+      `${settings.terminalFontSize}px`
     );
   }, [settings]);
 
+  const runScriptFile = async (debugMode = false) => {
+    if (!rawText.trim()) return;
+    setIsRunningAny(true);
+    try {
+      const isSql = docPath?.toLowerCase().endsWith(".sql");
+      const res = isSql
+        ? await invoke<ExecutionResult>("run_sql", {
+            sql: rawText,
+            outVar: "sql_result",
+            sampleLimit: sampleMode ? settings.sampleLimit : null,
+            outputFormat: settings.sqlOutputFormat,
+          })
+        : await invoke<ExecutionResult>("run_python", {
+            code: rawText,
+            cellId: "__script__",
+            debug: debugMode,
+          });
+      setScriptResult(res);
+      await refreshVars();
+    } catch (err) {
+      setScriptResult({
+        ok: false,
+        kind: "empty",
+        duration_ms: 0,
+        stdout: "",
+        stderr: "",
+        error_type: "RuntimeError",
+        error_msg: String(err),
+      });
+    } finally {
+      setIsRunningAny(false);
+    }
+  };
+
   const toggleRailTab = (tab: RailTab) => {
+    if (tab === "settings") {
+      setSettingsModalOpen(true);
+      return;
+    }
     if (railTab === tab && drawerOpen) setDrawerOpen(false);
     else {
       setRailTab(tab);
@@ -370,9 +441,23 @@ export function App() {
           onToggleDrawer={() => setDrawerOpen((o) => !o)}
           docDisplayName={docDisplayName}
           dirty={dirty}
-          hasCells={cells.length > 0}
+          hasDocument={cells.length > 0 || rawText.length > 0}
+          viewMode={viewMode}
+          canToggleViewMode={!isPlainTextOnlyFile(docPath)}
+          onSwitchViewMode={(mode) => void docIO.switchViewMode(mode)}
           viewLayout={viewLayout}
           onChangeViewLayout={setViewLayout}
+          isRunningAny={isRunningAny}
+          staleCount={staleCount}
+          onSave={() => void docIO.handleSave(false)}
+          onRunAll={() => {
+            if (viewMode === "script") void runScriptFile(false);
+            else void exec.runAllCells();
+          }}
+          onRunStale={() => void exec.runStaleCells()}
+          onStop={() => invoke("cancel_execution").catch(() => {})}
+          onRestartWorker={lifecycle.handleRestartWorker}
+          onOpenSettings={() => setSettingsModalOpen(true)}
         />
 
         {toast && <div className="toast-bar">{toast}</div>}
@@ -554,11 +639,38 @@ export function App() {
                 onOpenDebugDrawer={handleDebugPaused}
               />
             )}
-            {cells.length === 0 ? (
+            {cells.length === 0 && rawText.length === 0 ? (
               <WelcomeScreen
                 onOpenFolder={docIO.handleOpenFolder}
                 onOpenFileDialog={docIO.handleOpenFileDialog}
                 onCreateBlankDocument={docIO.createBlankDocument}
+              />
+            ) : viewMode === "script" ? (
+              <ScriptEditorPane
+                docPath={docPath}
+                rawText={rawText}
+                settings={settings}
+                aiEnabled={aiEnabled}
+                sqlSchema={sqlSchema}
+                workspaceFileNames={workspaceFileNames}
+                breakpoints={dbg.breakpointsByCell["__script__"] ?? []}
+                debugPaused={dbg.debugPaused}
+                scriptResult={scriptResult}
+                isRunning={isRunningAny}
+                onChangeText={(next) => {
+                  setRawText(next);
+                  setDirty(true);
+                }}
+                onRunScript={(debugMode) => {
+                  if (debugMode) {
+                    setRailTab("debug");
+                    setDrawerOpen(true);
+                  }
+                  void runScriptFile(Boolean(debugMode));
+                }}
+                onToggleBreakpoint={(ln) =>
+                  dbg.toggleBreakpoint("__script__", ln)
+                }
               />
             ) : (
               <div className="panes-area">
@@ -657,6 +769,8 @@ export function App() {
               height={panes.terminalHeight}
               workspaceDir={workspaceDir}
               theme={settings.theme}
+              fontFamily={settings.terminalFontFamily}
+              fontSize={settings.terminalFontSize}
               aiLaunchLabel={terminalAiLauncher?.label ?? null}
               aiLaunchCmd={terminalAiLauncher?.cmd ?? null}
               onResizeStart={panes.startTerminalResize}
@@ -699,6 +813,22 @@ export function App() {
         <LightboxModal
           imageBase64={lightboxImg}
           onClose={() => setLightboxImg(null)}
+        />
+
+        <SettingsModal
+          open={settingsModalOpen}
+          onClose={() => setSettingsModalOpen(false)}
+          settings={settings}
+          onUpdateSettings={setSettings}
+          worker={lifecycle.worker}
+          workspaceDir={workspaceDir}
+          envPyVersion={lifecycle.envPyVersion}
+          envBusy={lifecycle.envBusy}
+          aiClis={aiClis}
+          onRefreshAiClis={refreshAiClis}
+          onChangeEnvPyVersion={lifecycle.setEnvPyVersion}
+          onInitProjectEnv={lifecycle.handleInitProjectEnv}
+          onUseBaseEnv={lifecycle.handleUseBaseEnv}
         />
       </div>
     </I18nProvider>

@@ -49,6 +49,127 @@ pub fn get_file_mtime(path: String) -> Result<Option<u64>, String> {
 }
 
 #[tauri::command]
+pub fn read_text_file(path: String) -> Result<String, String> {
+    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn parse_document_text(raw: String) -> DocumentFile {
+    parse_document(&raw)
+}
+
+#[tauri::command]
+pub fn serialize_document_text(doc: DocumentFile) -> String {
+    serialize_document(&doc)
+}
+
+#[tauri::command]
+pub fn list_system_monospace_fonts() -> Vec<String> {
+    let mut found: Vec<String> = vec![
+        "JetBrains Mono".to_string(),
+        "SF Mono".to_string(),
+        "Fira Code".to_string(),
+        "Cascadia Code".to_string(),
+        "Menlo".to_string(),
+        "Consolas".to_string(),
+    ];
+
+    let keywords = [
+        "mono",
+        "code",
+        "nerd",
+        "meslo",
+        "hack",
+        "iosevka",
+        "inconsolata",
+        "consolas",
+        "menlo",
+        "courier",
+        "geist",
+        "berkeley",
+        "jetbrains",
+        "fira",
+        "cascadia",
+        "victor",
+        "sourcecode",
+    ];
+
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    #[cfg(target_os = "macos")]
+    {
+        dirs.push(PathBuf::from("/Library/Fonts"));
+        dirs.push(PathBuf::from("/System/Library/Fonts"));
+        if let Ok(home) = std::env::var("HOME") {
+            dirs.push(PathBuf::from(home).join("Library/Fonts"));
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        dirs.push(PathBuf::from("/usr/share/fonts"));
+        dirs.push(PathBuf::from("/usr/local/share/fonts"));
+        if let Ok(home) = std::env::var("HOME") {
+            dirs.push(PathBuf::from(home).join(".local/share/fonts"));
+            dirs.push(PathBuf::from(home).join(".fonts"));
+        }
+    }
+    #[cfg(windows)]
+    {
+        dirs.push(PathBuf::from(r"C:\Windows\Fonts"));
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            dirs.push(PathBuf::from(local).join(r"Microsoft\Windows\Fonts"));
+        }
+    }
+
+    let mut seen: std::collections::HashSet<String> =
+        found.iter().map(|s| s.to_lowercase()).collect();
+
+    for dir in dirs {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                let ext = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("")
+                    .to_lowercase();
+                if !matches!(ext.as_str(), "ttf" | "otf" | "ttc") {
+                    continue;
+                }
+                let stem = p
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .trim();
+                let lower = stem.to_lowercase();
+                if !keywords.iter().any(|kw| lower.contains(kw)) {
+                    continue;
+                }
+                // Strip common weight/style suffixes to get clean family name
+                let family = stem
+                    .split('-')
+                    .next()
+                    .unwrap_or(stem)
+                    .replace("Regular", "")
+                    .replace("Bold", "")
+                    .replace("Italic", "")
+                    .replace("Medium", "")
+                    .replace("Light", "")
+                    .replace("NerdFontMono", " Nerd Font Mono")
+                    .replace("NerdFont", " Nerd Font")
+                    .trim()
+                    .to_string();
+                if family.len() >= 3 && seen.insert(family.to_lowercase()) {
+                    found.push(family);
+                }
+            }
+        }
+    }
+
+    found.sort_by_key(|a| a.to_lowercase());
+    found
+}
+
+#[tauri::command]
 pub fn save_text_file(path: String, content: String) -> Result<(), String> {
     std::fs::write(&path, content).map_err(|e| e.to_string())
 }
@@ -147,5 +268,27 @@ mod tests {
         assert!(m1.is_some() && m1.unwrap() > 0);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_and_serialize_document_text_roundtrip() {
+        let source = "# %%\nx = 42\n# %% [md]\n# Hello Runa\n";
+        let doc = parse_document_text(source.to_string());
+        assert_eq!(doc.cells.len(), 2);
+        assert_eq!(doc.cells[0].cell_type, crate::format::CellType::Py);
+        assert_eq!(doc.cells[1].cell_type, crate::format::CellType::Md);
+
+        let serialized = serialize_document_text(doc);
+        let reparsed = parse_document_text(serialized);
+        assert_eq!(reparsed.cells.len(), 2);
+        assert_eq!(reparsed.cells[0].content.trim(), "x = 42");
+        assert_eq!(reparsed.cells[1].content.trim(), "Hello Runa");
+    }
+
+    #[test]
+    fn list_system_monospace_fonts_returns_curated_defaults() {
+        let fonts = list_system_monospace_fonts();
+        assert!(!fonts.is_empty());
+        assert!(fonts.iter().any(|f| f == "JetBrains Mono"));
     }
 }

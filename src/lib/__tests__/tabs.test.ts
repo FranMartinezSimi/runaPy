@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   closeTabAndPickNext,
   createDocumentTab,
+  detectDefaultViewMode,
   findTabByPath,
+  isPlainTextOnlyFile,
   tabTitleFromPath,
   updateTabSnapshot,
 } from "../tabs";
@@ -87,5 +89,39 @@ describe("tabs pure helpers", () => {
     const r4 = closeTabAndPickNext([t1], "t1", "t1");
     expect(r4.nextTabs).toEqual([]);
     expect(r4.nextActiveTab).toBeNull();
+  });
+
+  it("detects plain text / script-only files vs notebook-capable files", () => {
+    expect(isPlainTextOnlyFile("/proj/config.toml")).toBe(true);
+    expect(isPlainTextOnlyFile("/proj/query.sql")).toBe(true);
+    expect(isPlainTextOnlyFile("/proj/README.md")).toBe(true);
+    expect(isPlainTextOnlyFile("/proj/data.json")).toBe(true);
+    expect(isPlainTextOnlyFile("/proj/main.py")).toBe(false);
+    expect(isPlainTextOnlyFile("/proj/notebook.ipynb")).toBe(false);
+    expect(isPlainTextOnlyFile(null)).toBe(false);
+  });
+
+  it("picks default view mode from file type, cell markers, and user preference", () => {
+    // Plain text non-Python files always open in script mode
+    expect(detectDefaultViewMode("/proj/settings.toml", "a = 1", "cells")).toBe(
+      "script"
+    );
+    // .ipynb always opens in cells mode
+    expect(detectDefaultViewMode("/proj/nb.ipynb", "", "script")).toBe("cells");
+    // .py with # %% markers opens in cells mode under auto
+    expect(
+      detectDefaultViewMode("/proj/analysis.py", "# %%\nx = 1\n", "auto")
+    ).toBe("cells");
+    // Plain .py without cell markers opens in script mode under auto
+    expect(
+      detectDefaultViewMode("/proj/config.py", "DEBUG = True\n", "auto")
+    ).toBe("script");
+    // Explicit user preference overrides auto for .py files
+    expect(
+      detectDefaultViewMode("/proj/config.py", "DEBUG = True\n", "cells")
+    ).toBe("cells");
+    expect(
+      detectDefaultViewMode("/proj/analysis.py", "# %%\nx = 1\n", "script")
+    ).toBe("script");
   });
 });

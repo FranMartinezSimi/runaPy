@@ -364,3 +364,57 @@
   background: rgba(245, 158, 11, 0.18) !important;
   box-shadow: inset 2px 0 0 #f59e0b;
 }
+
+/* v0.3 Floating AI Inline Bubble Popover */
+.cm-ai-bubble {
+  margin: 8px 6px !important;
+  padding: 0 !important;
+  background: var(--bg-panel) !important;
+  border: 1px solid var(--accent-brand, #d99b43) !important;
+  border-radius: 3px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.cm-ai-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.cm-ai-bubble-title {
+  color: var(--accent-brand, #d99b43);
+  font-weight: 700;
+}
+
+.cm-ai-bubble-privacy {
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: rgba(94, 176, 119, 0.14);
+  border: 1px solid rgba(94, 176, 119, 0.35);
+  color: var(--accent-ok);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+.cm-ai-bubble-diff {
+  margin: 0;
+  padding: 8px 10px;
+  background: rgba(94, 176, 119, 0.06);
+  color: #86efac;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+[data-theme="light"] .cm-ai-bubble-diff {
+  background: #f0fdf4;
+  color: #166534;
+}

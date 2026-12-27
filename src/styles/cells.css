@@ -44,7 +44,8 @@
 .cell-card {
   background: var(--bg-panel);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-left: 3px solid var(--border-subtle);
+  border-radius: 2px;
   padding: 11px 13px;
   display: flex;
   flex-direction: column;
@@ -52,8 +53,9 @@
 }
 
 .cell-card.active {
-  background: #121722;
-  border-color: var(--border-active);
+  background: var(--bg-panel);
+  border-color: var(--border-strong, var(--border-subtle));
+  border-left-color: var(--border-active);
 }
 
 .cell-card.error {

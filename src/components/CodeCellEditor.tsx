@@ -43,7 +43,13 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { useI18n } from "../lib/i18nContext";
-import type { AiCliProvider, CellType, Language } from "../types";
+import type {
+  AiCliProvider,
+  CellType,
+  Language,
+  SyntaxThemeId,
+  ThemeId,
+} from "../types";
 import {
   cancelAiSuggestion,
   nextAiRequestId,
@@ -60,8 +66,8 @@ import {
 } from "../lib/ghostText";
 import {
   baseTheme,
+  getSyntaxHighlight,
   universalCloseBrackets,
-  workbenchHighlight,
 } from "../lib/cm/theme";
 import {
   makeDuckDbCompletionSource,
@@ -86,6 +92,8 @@ interface Props {
   showLineNumbers?: boolean;
   wordWrap?: boolean;
   lintStrict?: boolean;
+  syntaxTheme?: SyntaxThemeId;
+  uiTheme?: ThemeId;
   breakpoints?: number[];
   pausedLine?: number | null;
   onToggleBreakpoint?: (line: number) => void;
@@ -110,6 +118,8 @@ export function CodeCellEditor({
   showLineNumbers = true,
   wordWrap = true,
   lintStrict = false,
+  syntaxTheme = "auto",
+  uiTheme = "dark",
   breakpoints = [],
   pausedLine = null,
   onToggleBreakpoint,
@@ -126,6 +136,7 @@ export function CodeCellEditor({
   const langCompartmentRef = useRef<Compartment>(new Compartment());
   const uiCompartmentRef = useRef<Compartment>(new Compartment());
   const lintCompartmentRef = useRef<Compartment>(new Compartment());
+  const syntaxCompartmentRef = useRef<Compartment>(new Compartment());
   const debugCompartmentRef = useRef<Compartment>(new Compartment());
   const onToggleBreakpointRef = useRef(onToggleBreakpoint);
   onToggleBreakpointRef.current = onToggleBreakpoint;
@@ -163,6 +174,7 @@ export function CodeCellEditor({
     const langComp = langCompartmentRef.current;
     const uiComp = uiCompartmentRef.current;
     const lintComp = lintCompartmentRef.current;
+    const syntaxComp = syntaxCompartmentRef.current;
     const debugComp = debugCompartmentRef.current;
     const langExt =
       cellType === "sql"
@@ -305,7 +317,7 @@ export function CodeCellEditor({
         closeBrackets(),
         history(),
         completionExt,
-        syntaxHighlighting(workbenchHighlight),
+        syntaxComp.of(syntaxHighlighting(getSyntaxHighlight(syntaxTheme, uiTheme))),
         baseTheme,
         keymap.of([
           {
@@ -422,6 +434,17 @@ export function CodeCellEditor({
       ]),
     });
   }, [cellType, lintStrict, knownSymbolsKey]);
+
+  // Live 0ms syntax theme swap without recreating the editor
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: syntaxCompartmentRef.current.reconfigure(
+        syntaxHighlighting(getSyntaxHighlight(syntaxTheme, uiTheme))
+      ),
+    });
+  }, [syntaxTheme, uiTheme]);
 
   // Update breakpoint gutter & active debug line without recreating the editor
   useEffect(() => {

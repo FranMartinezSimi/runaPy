@@ -138,11 +138,26 @@ export interface AiCliInfo {
   available: boolean;
 }
 
+export type SyntaxThemeId =
+  | "auto"
+  | "one-dark"
+  | "tokyo-night"
+  | "catppuccin"
+  | "gruvbox"
+  | "github-light";
+
+export type DocumentViewMode = "cells" | "script";
+
 export interface AppSettings {
   language: Language;
   theme: ThemeId;
-  editorFontFamily: "JetBrains Mono" | "SF Mono" | "Fira Code";
+  syntaxTheme: SyntaxThemeId;
+  editorFontFamily: string;
   editorFontSize: number;
+  editorLigatures: boolean;
+  terminalFontFamily: string;
+  terminalFontSize: number;
+  defaultViewMode: "auto" | DocumentViewMode;
   showLineNumbers: boolean;
   wordWrap: boolean;
   lintStrict: boolean;
@@ -214,6 +229,8 @@ export interface DocumentTab {
   id: string;
   docPath: string | null;
   title: string;
+  viewMode: DocumentViewMode;
+  rawText: string;
   cells: CellModel[];
   dependencies: string[];
   dirty: boolean;

@@ -1,15 +1,24 @@
 import { useEffect, useState } from "react";
 import { closeTabAndPickNext, updateTabSnapshot } from "../lib/tabs";
-import type { CellModel, DocumentTab, ExecutionResult } from "../types";
+import type {
+  CellModel,
+  DocumentTab,
+  DocumentViewMode,
+  ExecutionResult,
+} from "../types";
 
 interface UseTabsOptions {
   cells: CellModel[];
+  viewMode: DocumentViewMode;
+  rawText: string;
   dependencies: string[];
   docPath: string | null;
   dirty: boolean;
   activeId: string;
   pinnedId: string | null;
   setCells: React.Dispatch<React.SetStateAction<CellModel[]>>;
+  setViewMode: React.Dispatch<React.SetStateAction<DocumentViewMode>>;
+  setRawText: React.Dispatch<React.SetStateAction<string>>;
   setDependencies: React.Dispatch<React.SetStateAction<string[]>>;
   setDocPath: React.Dispatch<React.SetStateAction<string | null>>;
   setDirty: React.Dispatch<React.SetStateAction<boolean>>;
@@ -22,12 +31,16 @@ interface UseTabsOptions {
 
 export function useTabs({
   cells,
+  viewMode,
+  rawText,
   dependencies,
   docPath,
   dirty,
   activeId,
   pinnedId,
   setCells,
+  setViewMode,
+  setRawText,
   setDependencies,
   setDocPath,
   setDirty,
@@ -43,6 +56,8 @@ export function useTabs({
     if (!target || target.id === activeTabId) return;
     setActiveTabId(target.id);
     setCells(target.cells);
+    setViewMode(target.viewMode);
+    setRawText(target.rawText);
     setDependencies(target.dependencies);
     setDocPath(target.docPath);
     setDirty(target.dirty);
@@ -61,6 +76,8 @@ export function useTabs({
     if (!nextActiveTab) {
       setActiveTabId(null);
       setCells([]);
+      setViewMode("cells");
+      setRawText("");
       setDocPath(null);
       setDirty(false);
       setActiveId("");
@@ -69,6 +86,8 @@ export function useTabs({
     } else if (nextActiveTab.id !== activeTabId) {
       setActiveTabId(nextActiveTab.id);
       setCells(nextActiveTab.cells);
+      setViewMode(nextActiveTab.viewMode);
+      setRawText(nextActiveTab.rawText);
       setDependencies(nextActiveTab.dependencies);
       setDocPath(nextActiveTab.docPath);
       setDirty(nextActiveTab.dirty);
@@ -84,6 +103,8 @@ export function useTabs({
     setTabs((prev) =>
       updateTabSnapshot(prev, activeTabId, {
         cells,
+        viewMode,
+        rawText,
         dependencies,
         docPath,
         dirty,
@@ -91,7 +112,17 @@ export function useTabs({
         pinnedId,
       })
     );
-  }, [activeTabId, cells, dependencies, docPath, dirty, activeId, pinnedId]);
+  }, [
+    activeTabId,
+    cells,
+    viewMode,
+    rawText,
+    dependencies,
+    docPath,
+    dirty,
+    activeId,
+    pinnedId,
+  ]);
 
   return {
     tabs,

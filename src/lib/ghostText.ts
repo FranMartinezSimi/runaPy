@@ -161,16 +161,36 @@ class GhostBlockWidget extends WidgetType {
     );
   }
   toDOM() {
-    const pre = document.createElement("div");
-    pre.className = "cm-ghost-block";
-    pre.textContent = this.text;
+    const bubble = document.createElement("div");
+    bubble.className = "cm-ghost-block cm-ai-bubble";
+
+    const head = document.createElement("div");
+    head.className = "cm-ai-bubble-head";
+    const title = document.createElement("span");
+    title.className = "cm-ai-bubble-title";
+    title.textContent = "✦ AI Suggestion";
+    const privacy = document.createElement("span");
+    privacy.className = "cm-ai-bubble-privacy";
+    privacy.textContent = "Schema only · 0 rows";
+    head.appendChild(title);
+    head.appendChild(privacy);
+    bubble.appendChild(head);
+
+    const diff = document.createElement("pre");
+    diff.className = "cm-ai-bubble-diff";
+    diff.textContent = this.text
+      .split("\n")
+      .map((line) => `+ ${line}`)
+      .join("\n");
+    bubble.appendChild(diff);
+
     if (this.showHint) {
       const bar = document.createElement("div");
       bar.className = "cm-ghost-block-hint";
       bar.textContent = this.hintText;
-      pre.appendChild(bar);
+      bubble.appendChild(bar);
     }
-    return pre;
+    return bubble;
   }
   ignoreEvent() {
     return true;

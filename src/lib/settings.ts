@@ -5,8 +5,13 @@ export const SETTINGS_KEY = "pyworkbench_settings";
 export const DEFAULT_SETTINGS: AppSettings = {
   language: "en",
   theme: "dark",
+  syntaxTheme: "auto",
   editorFontFamily: "JetBrains Mono",
   editorFontSize: 12.5,
+  editorLigatures: true,
+  terminalFontFamily: "JetBrains Mono",
+  terminalFontSize: 12,
+  defaultViewMode: "auto",
   showLineNumbers: true,
   wordWrap: true,
   lintStrict: false,

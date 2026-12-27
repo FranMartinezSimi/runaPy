@@ -1,19 +1,21 @@
 :root {
-  --bg-app: #0d0f14;
-  --bg-panel: #13161d;
-  --bg-surface: #191d26;
-  --bg-elevated: #202633;
-  --border-subtle: #252b37;
-  --border-active: #3b82f6;
-  --text-primary: #e8ecf4;
-  --text-secondary: #94a0b8;
-  --text-muted: #5c677d;
-  --accent-py: #3b82f6;
-  --accent-sql: #14b8a6;
-  --accent-md: #94a3b8;
-  --accent-ok: #22c55e;
-  --accent-stale: #f59e0b;
-  --accent-err: #f87171;
+  --bg-app: #09090b;
+  --bg-panel: #111114;
+  --bg-surface: #18181b;
+  --bg-elevated: #222227;
+  --border-subtle: #34343c;
+  --border-strong: #4b4b57;
+  --border-active: #d99b43;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent-brand: #d99b43;
+  --accent-py: #6b9bd2;
+  --accent-sql: #52a896;
+  --accent-md: #a1a1aa;
+  --accent-ok: #5eb077;
+  --accent-stale: #d99b43;
+  --accent-err: #e06c75;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
 }

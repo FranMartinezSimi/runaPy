@@ -13,6 +13,8 @@ interface Props {
   height: number;
   workspaceDir: string;
   theme: ThemeId;
+  fontFamily?: string;
+  fontSize?: number;
   aiLaunchLabel?: string | null;
   aiLaunchCmd?: string | null;
   onResizeStart: (e: React.MouseEvent) => void;
@@ -23,18 +25,18 @@ function getXtermTheme(theme: ThemeId) {
   switch (theme) {
     case "light":
       return {
-        background: "#F8FAFC",
-        foreground: "#0F172A",
-        cursor: "#2563EB",
-        selectionBackground: "rgba(37, 99, 235, 0.22)",
-        black: "#1E293B",
-        red: "#DC2626",
-        green: "#059669",
-        yellow: "#D97706",
-        blue: "#2563EB",
-        magenta: "#7C3AED",
-        cyan: "#0891B2",
-        white: "#E2E8F0",
+        background: "#ffffff",
+        foreground: "#09090b",
+        cursor: "#b87920",
+        selectionBackground: "rgba(184, 121, 32, 0.22)",
+        black: "#18181b",
+        red: "#dc2626",
+        green: "#15803d",
+        yellow: "#b87920",
+        blue: "#2563eb",
+        magenta: "#7c3aed",
+        cyan: "#0e7490",
+        white: "#e4e4e7",
       };
     case "dracula":
       return {
@@ -143,29 +145,36 @@ function getXtermTheme(theme: ThemeId) {
       };
     default:
       return {
-        background: theme === "midnight" ? "#05070B" : "#0B0E14",
-        foreground: "#E2E8F0",
-        cursor: "#38BDF8",
-        selectionBackground: "rgba(59, 130, 246, 0.30)",
-        black: "#1E2430",
-        red: "#F87171",
-        green: "#34D399",
-        yellow: "#FBBF24",
-        blue: "#60A5FA",
-        magenta: "#C084FC",
-        cyan: "#38BDF8",
-        white: "#E2E8F0",
+        background: theme === "midnight" ? "#05070B" : "#0e0e11",
+        foreground: "#fafafa",
+        cursor: "#d99b43",
+        selectionBackground: "rgba(217, 155, 67, 0.28)",
+        black: "#18181b",
+        red: "#ef4444",
+        green: "#22c55e",
+        yellow: "#d99b43",
+        blue: "#60a5fa",
+        magenta: "#c084fc",
+        cyan: "#38bdf8",
+        white: "#e4e4e7",
       };
   }
 }
 
-function resolveTerminalFontFamily(): string {
+function resolveTerminalFontFamily(preferred?: string): string {
   const fallback =
     "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+  if (preferred && preferred.trim()) {
+    return `'${preferred.trim()}', ${fallback}`;
+  }
   if (typeof window === "undefined") return fallback;
-  const raw = getComputedStyle(document.documentElement)
-    .getPropertyValue("--editor-font-family")
-    .trim();
+  const raw =
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--terminal-font-family")
+      .trim() ||
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--editor-font-family")
+      .trim();
   if (!raw || raw.includes("var(")) return fallback;
   return raw;
 }
@@ -175,6 +184,8 @@ export function TerminalPanel({
   height,
   workspaceDir,
   theme,
+  fontFamily,
+  fontSize = 12,
   aiLaunchLabel,
   aiLaunchCmd,
   onResizeStart,
@@ -247,8 +258,8 @@ export function TerminalPanel({
     initRafId = requestAnimationFrame(() => {
       if (cancelled || !hostRef.current) return;
       const instance = new Terminal({
-        fontFamily: resolveTerminalFontFamily(),
-        fontSize: 12,
+        fontFamily: resolveTerminalFontFamily(fontFamily),
+        fontSize,
         lineHeight: 1.35,
         cursorBlink: true,
         scrollback: 5000,
@@ -401,12 +412,29 @@ export function TerminalPanel({
     };
   }, [hasOpened]);
 
-  // Update theme live
+  // Update theme, font family, and font size live
   useEffect(() => {
     if (termRef.current) {
       termRef.current.options.theme = getXtermTheme(theme);
     }
   }, [theme]);
+
+  useEffect(() => {
+    if (!termRef.current) return;
+    termRef.current.options.fontFamily = resolveTerminalFontFamily(fontFamily);
+    termRef.current.options.fontSize = fontSize;
+    if (fitRef.current && visible) {
+      try {
+        fitRef.current.fit();
+        invoke("pty_resize", {
+          cols: termRef.current.cols,
+          rows: termRef.current.rows,
+        }).catch(() => {});
+      } catch {
+        // ignore
+      }
+    }
+  }, [fontFamily, fontSize, visible]);
 
   // Fit + focus whenever terminal is re-shown
   useEffect(() => {

@@ -25,7 +25,6 @@ Elevate the workbench into a calm, high-density engineering instrument where not
 - [ ] **Dedicated Settings window/modal (`Cmd+,` / `Ctrl+,`):** replace the narrow sidebar settings drawer with a spacious, searchable configuration dialog.
 - [ ] **Typography engine:** OS monospace & Nerd Font discovery, bundled fallback monospace font, independent Editor vs. Terminal font settings, and a real font-ligatures toggle.
 - [ ] **Visual redesign ("native instrument"):** sharper visual hierarchy, refined spacing, and restrained chrome tailored for long coding/analysis sessions.
-- [ ] **Interactive Export Wizard (preview & cell curation):** select which cells to include, choose per-cell visibility (*code + output*, *output only*, or *omit*) with reproducible `# %%` export flags, live report preview, and export to standalone HTML, print-clean PDF, Markdown + images, or filtered `.ipynb` without Pandoc/LaTeX bloat.
 - [ ] **Lightweight Git integration:** workspace git status indicators, cell/file diff view for plain `.py` notebooks, and commit history viewer.
 - [ ] **Workspace navigation & search:** global search/replace (`Cmd+Shift+F`) and document cell outline for large notebooks.
 
@@ -33,6 +32,7 @@ Elevate the workbench into a calm, high-density engineering instrument where not
 
 ## `v0.4.0` — Security, Distribution & Ecosystem
 
+- [ ] **Document Builder / Interactive Export Wizard:** visual composer to distinguish narrative, evidence (tables/charts), and helper code, curate/hide per-cell visibility with reproducible `# %%` flags, live A4 preview, and export to print-clean PDF, standalone HTML, Markdown + images, or filtered `.ipynb`.
 - [ ] **OS Keychain database credentials:** store PostgreSQL/MySQL secrets in macOS Keychain, Windows Credential Manager, or Linux Secret Service.
 - [ ] **Native auto-updater & package managers:** Tauri Updater (`latest.json` via GitHub Releases), Homebrew Cask (`brew install --cask runa`), and Winget manifest.
 - [ ] **Optional interactive charts:** lightweight sandboxed HTML rendering (Plotly / Altair) alongside static Matplotlib PNGs.

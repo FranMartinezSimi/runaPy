@@ -267,6 +267,20 @@ export function useCellExecution({
     }
   };
 
+  const runAllCells = async () => {
+    setIsRunningAny(true);
+    try {
+      for (const cell of cells) {
+        if (cell.cell_type === "md") continue;
+        const ok = await executeSingleCell(cell, sampleMode);
+        if (!ok) break;
+      }
+      await refreshVars();
+    } finally {
+      setIsRunningAny(false);
+    }
+  };
+
   const addCell = (
     cellType: CellType,
     insertAt?: number,
@@ -502,6 +516,7 @@ export function useCellExecution({
     executeSingleCell,
     runCell,
     runStaleCells,
+    runAllCells,
     addCell,
     deleteCell,
     moveCell,
