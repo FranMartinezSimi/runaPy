@@ -2,6 +2,24 @@
 
 All notable changes to **Runa** are documented in this file.
 
+## [v0.3.0] — 2026-12-27
+
+### Added
+- **Decoupled Multi-View Editor Engine (`CELLS | SCRIPT`):**
+  - Continuous CodeMirror 6 buffer (`ScriptEditorPane.tsx`) with dedicated `Format`, `Debug`, and `Run File` toolbar + live output dock.
+  - Plain `.py` scripts (without `# %%`), `.sql`, `.toml`, `.json`, `.md`, and `.yaml` files automatically open in continuous `SCRIPT` mode; `.ipynb` and `# %%` notebooks open in `CELLS` mode and toggle losslessly `CELLS <-> SCRIPT` via Rust `format.rs` (`read_text_file`, `parse_document_text`, `serialize_document_text`).
+- **Sharp `Zinc + Amber` Workbench Aesthetic (Dark & Light) + Complete `TopBar`:**
+  - Crisp `2px` radii, high-contrast Zinc borders (`#34343c` / `#4b4b57`), solid `3px` Jupyter-style left accent bars on cells, and technical Amber accent (`#d99b43` dark / `#b87920` light).
+  - Upgraded `TopBar` with direct `Save`, `Run All`, `Stale`, `Stop`, `Restart`, `CELLS | SCRIPT` switch, `Code | Split | Doc` layout switcher, and `Settings (⌘,)` button.
+- **0 ms Decoupled `Syntax Theme` + Dedicated `SettingsModal` (`⌘,`):**
+  - 5 selectable CodeMirror 6 `HighlightStyle` presets (`One Dark`, `Tokyo Night`, `Catppuccin Mocha`, `Gruvbox`, `GitHub Light`) swapped live via `Compartment` without altering the UI chrome theme.
+  - Spacious 4-section Settings Modal (`Appearance & Fonts`, `Execution & SQL`, `Python & uv Envs`, `Local AI CLIs`) with OS monospace / Nerd Font discovery (`list_system_monospace_fonts`), independent Editor vs. Terminal font/size controls wired live into `@xterm/xterm`, and font ligatures toggle with live preview.
+- **Floating AI Inline Bubble Popover (`⌘K`):** visually separated from code with header, `Schema only · 0 rows` privacy badge, and green `+` diff preview.
+
+### Fixed
+- **Worker POSIX `SIGINT` race condition (`worker/runa_worker/server.py`):** installed `SIGINT`/`SIGTERM` handlers before `bind()`/`listen()` and ignored idle `SIGINT` directly in the signal handler (`in_exec` guard), eliminating rare `-2` exits on macOS/Python 3.15.
+- **Linux font discovery borrow error (`src-tauri/src/commands/files.rs`):** borrowed `HOME` path across `.local/share/fonts` and `.fonts` without moving.
+
 ## [v0.2.0] — 2026-12-17
 
 ### Added
