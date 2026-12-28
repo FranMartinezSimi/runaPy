@@ -42,6 +42,33 @@ def _write_json_line(writer: Any, lock: threading.Lock, payload: dict[str, Any])
 def serve(socket_path: str) -> None:
     is_tcp = socket_path.startswith("tcp://")
     engine = WorkerEngine()
+    stop_event = threading.Event()
+    in_exec = False
+    exec_queue: queue.Queue[
+        tuple[dict[str, Any], Any, threading.Lock, threading.Event, dict[str, Any]]
+    ] = queue.Queue()
+
+    def _handle_sigint(_signum, _frame):
+        # If paused inside the debugger, abort the pause cleanly.
+        if engine.debugger.is_paused:
+            engine.debugger.abort()
+            return
+        # Only interrupt when a cell/request is actively executing on the main thread;
+        # ignore stray SIGINT arriving while idle between requests (eliminates race windows).
+        if not in_exec:
+            return
+        raise KeyboardInterrupt()
+
+    def _handle_sigterm(_signum, _frame):
+        stop_event.set()
+        engine.debugger.abort()
+        raise SystemExit(0)
+
+    # Install POSIX signal handlers BEFORE binding/listening so no client can ever race SIGINT
+    signal.signal(signal.SIGINT, _handle_sigint)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, _handle_sigterm)
+
     if is_tcp:
         host_port = socket_path[len("tcp://") :]
         host, port_str = host_port.rsplit(":", 1)
@@ -56,27 +83,6 @@ def serve(socket_path: str) -> None:
         server.bind(socket_path)
         server.listen(16)
     server.settimeout(0.25)
-
-    stop_event = threading.Event()
-    exec_queue: queue.Queue[
-        tuple[dict[str, Any], Any, threading.Lock, threading.Event, dict[str, Any]]
-    ] = queue.Queue()
-
-    def _handle_sigint(_signum, _frame):
-        # If paused inside the debugger, abort the pause cleanly; otherwise raise KeyboardInterrupt
-        if engine.debugger.is_paused:
-            engine.debugger.abort()
-            return
-        raise KeyboardInterrupt()
-
-    def _handle_sigterm(_signum, _frame):
-        stop_event.set()
-        engine.debugger.abort()
-        raise SystemExit(0)
-
-    signal.signal(signal.SIGINT, _handle_sigint)
-    if hasattr(signal, "SIGTERM"):
-        signal.signal(signal.SIGTERM, _handle_sigterm)
 
     def _handle_connection(conn: socket.socket) -> None:
         write_lock = threading.Lock()
@@ -146,46 +152,50 @@ def serve(socket_path: str) -> None:
     try:
         while not stop_event.is_set():
             try:
-                req, writer, write_lock, done, holder = exec_queue.get(timeout=0.2)
-            except queue.Empty:
-                continue
-            except KeyboardInterrupt:
-                # Ignore stray SIGINT arriving while idle between requests
-                continue
-
-            def _emit(notif_method: str, notif_params: dict[str, Any]) -> None:
                 try:
-                    _write_json_line(
-                        writer,
-                        write_lock,
-                        {
-                            "jsonrpc": "2.0",
-                            "method": notif_method,
-                            "params": notif_params,
-                        },
-                    )
-                except OSError:
-                    pass
+                    req, writer, write_lock, done, holder = exec_queue.get(timeout=0.2)
+                except queue.Empty:
+                    continue
 
-            try:
-                holder["resp"] = engine.dispatch(req, emit=_emit)
+                def _emit(notif_method: str, notif_params: dict[str, Any]) -> None:
+                    try:
+                        _write_json_line(
+                            writer,
+                            write_lock,
+                            {
+                                "jsonrpc": "2.0",
+                                "method": notif_method,
+                                "params": notif_params,
+                            },
+                        )
+                    except OSError:
+                        pass
+
+                in_exec = True
+                try:
+                    holder["resp"] = engine.dispatch(req, emit=_emit)
+                except KeyboardInterrupt:
+                    holder["resp"] = {
+                        "jsonrpc": "2.0",
+                        "id": req.get("id"),
+                        "result": {
+                            "ok": False,
+                            "kind": "empty",
+                            "duration_ms": 0.0,
+                            "stdout": "",
+                            "stderr": "",
+                            "error_type": "KeyboardInterrupt",
+                            "error_msg": "Ejecución cancelada por el usuario",
+                            "traceback": "KeyboardInterrupt: ejecución detenida limpiamente (SIGINT).",
+                        },
+                    }
+                finally:
+                    in_exec = False
+                    done.set()
             except KeyboardInterrupt:
-                holder["resp"] = {
-                    "jsonrpc": "2.0",
-                    "id": req.get("id"),
-                    "result": {
-                        "ok": False,
-                        "kind": "empty",
-                        "duration_ms": 0.0,
-                        "stdout": "",
-                        "stderr": "",
-                        "error_type": "KeyboardInterrupt",
-                        "error_msg": "Ejecución cancelada por el usuario",
-                        "traceback": "KeyboardInterrupt: ejecución detenida limpiamente (SIGINT).",
-                    },
-                }
-            finally:
-                done.set()
+                # Belt-and-suspenders guard for SIGINT arriving right at execution boundary
+                in_exec = False
+                continue
     finally:
         stop_event.set()
         engine.debugger.abort()
